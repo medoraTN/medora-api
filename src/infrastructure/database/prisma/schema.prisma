@@ -72,6 +72,19 @@ enum BedAssignmentEvent {
   RELEASED
 }
 
+enum IcuCondition {
+  STABLE
+  WATCH
+  CRITICAL
+}
+
+enum IcuStayEvent {
+  ADMITTED
+  DISCHARGED
+  CONDITION_CHANGED
+  NOTES_UPDATED
+}
+
 model Patient {
   id            String                 @id @default(cuid())
   recordNumber  String                 @unique @map("record_number")
@@ -91,6 +104,7 @@ model Patient {
   statusHistory PatientStatusHistory[]
   currentBed    Bed?
   bedHistory    BedAssignmentHistory[]
+  icuStays      IcuStay[]
 
   @@index([lastName, firstName])
   @@index([status])
@@ -123,11 +137,52 @@ model Bed {
   history          BedAssignmentHistory[] @relation("BedHistoryBed")
   transfersFrom    BedAssignmentHistory[] @relation("BedHistoryFrom")
   transfersTo      BedAssignmentHistory[] @relation("BedHistoryTo")
+  icuStays         IcuStay[]
 
   @@unique([unitId, code])
   @@index([status])
   @@index([unitId, status])
   @@map("beds")
+}
+
+model IcuStay {
+  id             String           @id @default(cuid())
+  patientId      String           @map("patient_id")
+  patient        Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  bedId          String           @map("bed_id")
+  bed            Bed              @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  condition      IcuCondition     @default(STABLE)
+  internalNotes  String?          @map("internal_notes")
+  admittedAt     DateTime         @default(now()) @map("admitted_at")
+  dischargedAt   DateTime?        @map("discharged_at")
+  admittedById   String           @map("admitted_by_id")
+  admittedBy     User             @relation("IcuStayAdmittedBy", fields: [admittedById], references: [id], onDelete: Restrict)
+  dischargedById String?          @map("discharged_by_id")
+  dischargedBy   User?            @relation("IcuStayDischargedBy", fields: [dischargedById], references: [id], onDelete: Restrict)
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  history        IcuStayHistory[]
+
+  @@index([patientId, dischargedAt])
+  @@index([bedId, dischargedAt])
+  @@index([dischargedAt, admittedAt])
+  @@map("icu_stays")
+}
+
+model IcuStayHistory {
+  id                String         @id @default(cuid())
+  stayId            String         @map("stay_id")
+  stay              IcuStay        @relation(fields: [stayId], references: [id], onDelete: Cascade)
+  event             IcuStayEvent
+  previousCondition IcuCondition?  @map("previous_condition")
+  condition         IcuCondition?
+  notes             String?
+  actorUserId       String         @map("actor_user_id")
+  actor             User           @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  @@index([stayId, createdAt])
+  @@map("icu_stay_history")
 }
 
 model BedAssignmentHistory {
@@ -181,7 +236,10 @@ model User {
   statusChanges PatientStatusHistory[]
   adminActions  UserAuditLog[]         @relation("UserAuditActor")
   auditEvents   UserAuditLog[]         @relation("UserAuditTarget")
-  bedActions    BedAssignmentHistory[]
+  bedActions       BedAssignmentHistory[]
+  icuAdmissions    IcuStay[]              @relation("IcuStayAdmittedBy")
+  icuDischarges    IcuStay[]              @relation("IcuStayDischargedBy")
+  icuStayActions   IcuStayHistory[]
 
   @@map("users")
 }

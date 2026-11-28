@@ -4,6 +4,7 @@ import { ScryptPasswordHasher } from "./infrastructure/auth/password.service";
 import { env } from "./infrastructure/config/env";
 import { prisma } from "./infrastructure/database/prisma/client";
 import { PrismaBedRepository } from "./infrastructure/database/repositories/prisma-bed.repository";
+import { PrismaIcuStayRepository } from "./infrastructure/database/repositories/prisma-icu-stay.repository";
 import { PrismaPatientRepository } from "./infrastructure/database/repositories/prisma-patient.repository";
 import { PrismaReservationRepository } from "./infrastructure/database/repositories/prisma-reservation.repository";
 import { PrismaUnitRepository } from "./infrastructure/database/repositories/prisma-unit.repository";
@@ -20,6 +21,7 @@ const app = createApp(
     reservations: new PrismaReservationRepository(prisma),
     units: new PrismaUnitRepository(prisma),
     beds: new PrismaBedRepository(prisma),
+    icuStays: new PrismaIcuStayRepository(prisma),
     passwordHasher: new ScryptPasswordHasher(),
     tokens: new JwtTokenService({ secret: env.jwtSecret, expiresIn: env.jwtExpiresIn }),
   },
