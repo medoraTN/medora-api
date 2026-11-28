@@ -29,6 +29,8 @@ MED-25 stock movements mount with `pharmacyItems` and `pharmacyMovements`. Only 
 
 MED-26 stock alerts expose `GET /api/pharmacy/items/alerts` for all four read roles. Default response is active items in `LOW_STOCK` or `OUT_OF_STOCK`, sorted rupture first then stock bas then name. Optional filters are `category` and `stockStatus` (`IN_STOCK`/`LOW_STOCK`/`OUT_OF_STOCK`). Stock level stays derived from quantity and alert threshold; do not persist it or add email/SMS notifications.
 
+Operational tracking (`GET /api/tracking`) mounts when both `icuStays` and `orInterventions` are supplied with beds. It returns a simple unified active view: current ICU stays plus the day’s active OR interventions (`PLANNED`/`IN_PROGRESS`), filterable by `service`, `status`, and `date`. Discharged ICU stays and completed/cancelled interventions are excluded. Minimal `POST/GET /api/or/interventions` supports the Bloc side of that view until the fuller MED-22 OR planning module lands.
+
 ## Development and Validation
 
 - `npm run dev` starts the API in watch mode; `npm run build` compiles `src/`; `npm start` runs `dist/main.js`.

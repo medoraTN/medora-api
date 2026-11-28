@@ -126,6 +126,13 @@ enum PharmacyMovementReason {
   CORRECTION
 }
 
+enum OrInterventionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
 model Patient {
   id            String                 @id @default(cuid())
   recordNumber  String                 @unique @map("record_number")
@@ -145,8 +152,9 @@ model Patient {
   statusHistory PatientStatusHistory[]
   currentBed    Bed?
   bedHistory    BedAssignmentHistory[]
-  interventions SurgicalIntervention[]
-  icuStays      IcuStay[]
+  interventions    SurgicalIntervention[]
+  icuStays         IcuStay[]
+  orInterventions  OrIntervention[]
 
   @@index([lastName, firstName])
   @@index([status])
@@ -345,6 +353,24 @@ model Reservation {
   @@index([patientId])
   @@index([scheduledAt, status])
   @@map("reservations")
+}
+
+model OrIntervention {
+  id              String               @id @default(cuid())
+  patientId       String               @map("patient_id")
+  patient         Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  roomName        String               @map("room_name")
+  surgeon         String
+  scheduledAt     DateTime             @map("scheduled_at")
+  durationMinutes Int                  @map("duration_minutes")
+  status          OrInterventionStatus @default(PLANNED)
+  internalNotes   String?              @map("internal_notes")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+
+  @@index([scheduledAt, status])
+  @@index([patientId, scheduledAt])
+  @@map("or_interventions")
 }
 
 model User {

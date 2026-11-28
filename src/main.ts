@@ -5,6 +5,7 @@ import { env } from "./infrastructure/config/env";
 import { prisma } from "./infrastructure/database/prisma/client";
 import { PrismaBedRepository } from "./infrastructure/database/repositories/prisma-bed.repository";
 import { PrismaIcuStayRepository } from "./infrastructure/database/repositories/prisma-icu-stay.repository";
+import { PrismaOrInterventionRepository } from "./infrastructure/database/repositories/prisma-or-intervention.repository";
 import { PrismaPatientRepository } from "./infrastructure/database/repositories/prisma-patient.repository";
 import { PrismaReservationRepository } from "./infrastructure/database/repositories/prisma-reservation.repository";
 import { PrismaUnitRepository } from "./infrastructure/database/repositories/prisma-unit.repository";
@@ -28,6 +29,7 @@ const app = createApp(
     operatingRooms: new PrismaOperatingRoomRepository(prisma),
     interventions: new PrismaInterventionRepository(prisma),
     icuStays: new PrismaIcuStayRepository(prisma),
+    orInterventions: new PrismaOrInterventionRepository(prisma),
     pharmacyItems: new PrismaPharmacyItemRepository(prisma),
     pharmacyMovements: new PrismaPharmacyStockMovementRepository(prisma),
     passwordHasher: new ScryptPasswordHasher(),
