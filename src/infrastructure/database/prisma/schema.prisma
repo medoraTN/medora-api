@@ -107,6 +107,12 @@ enum IcuStayEvent {
   NOTES_UPDATED
 }
 
+enum PharmacyItemCategory {
+  MEDICATION
+  CONSUMABLE
+  EQUIPMENT
+}
+
 model Patient {
   id            String                 @id @default(cuid())
   recordNumber  String                 @unique @map("record_number")
@@ -132,6 +138,22 @@ model Patient {
   @@index([lastName, firstName])
   @@index([status])
   @@map("patients")
+}
+
+model PharmacyItem {
+  id             String               @id @default(cuid())
+  name           String
+  category       PharmacyItemCategory
+  unit           String
+  quantity       Int                  @default(0)
+  alertThreshold Int                  @map("alert_threshold")
+  isActive       Boolean              @default(true) @map("is_active")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  @@index([name])
+  @@index([category, isActive])
+  @@map("pharmacy_items")
 }
 
 model Unit {

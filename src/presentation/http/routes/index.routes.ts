@@ -39,6 +39,11 @@ import { ListInterventionsUseCase } from "../../../application/use-cases/list-in
 import { UpdateInterventionUseCase } from "../../../application/use-cases/update-intervention.use-case";
 import { CancelInterventionUseCase } from "../../../application/use-cases/cancel-intervention.use-case";
 import { ListInterventionHistoryUseCase } from "../../../application/use-cases/list-intervention-history.use-case";
+import { CreatePharmacyItemUseCase } from "../../../application/use-cases/create-pharmacy-item.use-case";
+import { DeactivatePharmacyItemUseCase } from "../../../application/use-cases/deactivate-pharmacy-item.use-case";
+import { GetPharmacyItemUseCase } from "../../../application/use-cases/get-pharmacy-item.use-case";
+import { ListPharmacyItemsUseCase } from "../../../application/use-cases/list-pharmacy-items.use-case";
+import { UpdatePharmacyItemUseCase } from "../../../application/use-cases/update-pharmacy-item.use-case";
 import type { BedRepository } from "../../../domain/repositories/bed.repository";
 import type { IcuStayRepository } from "../../../domain/repositories/icu-stay.repository";
 import type { PatientRepository } from "../../../domain/repositories/patient.repository";
@@ -46,6 +51,7 @@ import type { ReservationRepository } from "../../../domain/repositories/reserva
 import type { UnitRepository } from "../../../domain/repositories/unit.repository";
 import type { OperatingRoomRepository } from "../../../domain/repositories/operating-room.repository";
 import type { InterventionRepository } from "../../../domain/repositories/intervention.repository";
+import type { PharmacyItemRepository } from "../../../domain/repositories/pharmacy-item.repository";
 import type {
   UserManagementRepository,
   UserRepository,
@@ -59,6 +65,7 @@ import { UnitController } from "../controllers/unit.controller";
 import { UserController } from "../controllers/user.controller";
 import { OperatingRoomController } from "../controllers/operating-room.controller";
 import { InterventionController } from "../controllers/intervention.controller";
+import { PharmacyItemController } from "../controllers/pharmacy-item.controller";
 import { authenticate } from "../middlewares/auth.middleware";
 import { createAuthRouter } from "./auth.routes";
 import { createBedRouter } from "./bed.routes";
@@ -69,6 +76,7 @@ import { createUnitRouter } from "./unit.routes";
 import { createUserRouter } from "./user.routes";
 import { createOperatingRoomRouter } from "./operating-room.routes";
 import { createInterventionRouter } from "./intervention.routes";
+import { createPharmacyItemRouter } from "./pharmacy-item.routes";
 
 export interface ApiDependencies {
   users: UserRepository;
@@ -80,6 +88,7 @@ export interface ApiDependencies {
   operatingRooms?: OperatingRoomRepository;
   interventions?: InterventionRepository;
   icuStays?: IcuStayRepository;
+  pharmacyItems?: PharmacyItemRepository;
   passwordHasher: PasswordHasher;
   tokens: TokenService;
 }
@@ -94,6 +103,7 @@ export function createApiRouter({
   operatingRooms,
   interventions,
   icuStays,
+  pharmacyItems,
   passwordHasher,
   tokens,
 }: ApiDependencies): Router {
@@ -192,6 +202,16 @@ export function createApiRouter({
       "/interventions",
       createInterventionRouter(interventionController, requireAuthentication),
     );
+  }
+  if (pharmacyItems) {
+    const pharmacyController = new PharmacyItemController(
+      new CreatePharmacyItemUseCase(pharmacyItems),
+      new ListPharmacyItemsUseCase(pharmacyItems),
+      new GetPharmacyItemUseCase(pharmacyItems),
+      new UpdatePharmacyItemUseCase(pharmacyItems),
+      new DeactivatePharmacyItemUseCase(pharmacyItems),
+    );
+    router.use("/pharmacy/items", createPharmacyItemRouter(pharmacyController, requireAuthentication));
   }
   return router;
 }

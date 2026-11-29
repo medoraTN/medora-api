@@ -10,6 +10,10 @@ Le schéma et les migrations se trouvent dans `src/infrastructure/database/prism
 
 L’API utilise un JWT (HS256) transmis dans l’en-tête `Authorization: Bearer <token>`. Les mots de passe sont hachés avec `scrypt` (sel aléatoire par mot de passe) et ne sont jamais stockés ni renvoyés en clair.
 
+### Catalogue pharmacie (MED-24)
+
+Toutes les routes `/api/pharmacy/items` nécessitent un bearer token. Tous les rôles (`ADMIN`, `MEDICAL`, `ADMIN_STAFF`, `SUPERVISOR`) peuvent rechercher et lire; seuls `ADMIN` et `ADMIN_STAFF` peuvent créer, modifier ou désactiver. Les catégories sont `MEDICATION`, `CONSUMABLE`, `EQUIPMENT`. `POST /api/pharmacy/items` accepte `name`, `category`, `unit`, `quantity` et `alertThreshold`; les quantités/seuils sont des entiers positifs ou nuls. `GET /api/pharmacy/items` filtre par `search`, `category` et `active` (actifs par défaut); `GET /:id`, `PATCH /:id` (mise à jour partielle), et `PATCH /:id/deactivate` complètent le contrat. Le niveau est calculé: `OUT_OF_STOCK` à quantité zéro, sinon `LOW_STOCK` si quantité ≤ seuil, sinon `IN_STOCK`. La gestion des lots, expirations et achats est hors scope.
+
 Configuration : `JWT_SECRET` (obligatoire, 32 caractères minimum — l’API refuse de démarrer sinon) et `JWT_EXPIRES_IN` (durée de vie du jeton, `1h` par défaut).
 
 En développement, le CORS autorise `http://localhost:4200` pour le frontend Angular. Configurez `CORS_ORIGINS` avec une liste d’origines séparées par des virgules pour les autres environnements. Les requêtes preflight `OPTIONS` autorisent `GET`, `POST`, `PATCH`, les en-têtes `Authorization` et `Content-Type`, sans cookies inter-origines. CORS ne remplace pas l’authentification JWT.

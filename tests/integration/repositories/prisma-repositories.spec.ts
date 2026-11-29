@@ -8,6 +8,7 @@ import { PrismaUnitRepository } from "../../../src/infrastructure/database/repos
 import { PrismaUserRepository } from "../../../src/infrastructure/database/repositories/prisma-user.repository";
 import { PrismaOperatingRoomRepository } from "../../../src/infrastructure/database/repositories/prisma-operating-room.repository";
 import { PrismaInterventionRepository } from "../../../src/infrastructure/database/repositories/prisma-intervention.repository";
+import { PrismaPharmacyItemRepository } from "../../../src/infrastructure/database/repositories/prisma-pharmacy-item.repository";
 
 const patients = new PrismaPatientRepository(prisma);
 const reservations = new PrismaReservationRepository(prisma);
@@ -17,6 +18,7 @@ const beds = new PrismaBedRepository(prisma);
 const operatingRooms = new PrismaOperatingRoomRepository(prisma);
 const interventions = new PrismaInterventionRepository(prisma);
 const icuStays = new PrismaIcuStayRepository(prisma);
+const pharmacyItems = new PrismaPharmacyItemRepository(prisma);
 const patientIds: string[] = [];
 const userIds: string[] = [];
 const reservationIds: string[] = [];
@@ -25,6 +27,7 @@ const bedIds: string[] = [];
 const operatingRoomIds: string[] = [];
 const interventionIds: string[] = [];
 const icuStayIds: string[] = [];
+  const pharmacyItemIds: string[] = [];
 
 function newPatient() {
   const id = randomUUID();
@@ -82,6 +85,7 @@ describe("Prisma repositories against PostgreSQL test database", () => {
   });
 
   afterAll(async () => {
+    await prisma.pharmacyItem.deleteMany({ where: { id: { in: pharmacyItemIds } } });
     await prisma.surgicalInterventionHistory.deleteMany({
       where: { interventionId: { in: interventionIds } },
     });
@@ -538,5 +542,27 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     expect(history.map((entry) => entry.event)).toEqual(
       expect.arrayContaining(["ADMITTED", "CONDITION_CHANGED", "NOTES_UPDATED", "DISCHARGED"]),
     );
+  });
+
+  it("persists pharmacy catalogue items, search, updates and deactivation", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const item = await pharmacyItems.create({
+      name: `Integration medicine ${suffix}`,
+      category: "MEDICATION",
+      unit: "box",
+      quantity: 12,
+      alertThreshold: 3,
+    });
+    pharmacyItemIds.push(item.id);
+    await expect(pharmacyItems.findById(item.id)).resolves.toMatchObject({ quantity: 12, isActive: true });
+    await expect(pharmacyItems.list({ search: suffix, category: "MEDICATION" })).resolves.toEqual([
+      expect.objectContaining({ id: item.id }),
+    ]);
+    await expect(pharmacyItems.update(item.id, { quantity: 0 })).resolves.toMatchObject({ quantity: 0 });
+    await expect(pharmacyItems.deactivate(item.id)).resolves.toMatchObject({ isActive: false });
+    await expect(pharmacyItems.list()).resolves.not.toEqual(expect.arrayContaining([expect.objectContaining({ id: item.id })]));
+    await expect(pharmacyItems.list({ active: false })).resolves.toEqual([
+      expect.objectContaining({ id: item.id, isActive: false }),
+    ]);
   });
 });
