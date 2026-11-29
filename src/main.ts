@@ -13,6 +13,7 @@ import { PrismaInterventionRepository } from "./infrastructure/database/reposito
 import { PrismaUserRepository } from "./infrastructure/database/repositories/prisma-user.repository";
 import { PrismaPharmacyItemRepository } from "./infrastructure/database/repositories/prisma-pharmacy-item.repository";
 import { PrismaPharmacyStockMovementRepository } from "./infrastructure/database/repositories/prisma-pharmacy-stock-movement.repository";
+import { PrismaMedicalRecordRepository } from "./infrastructure/database/repositories/prisma-medical-record.repository";
 import { startServer } from "./presentation/server";
 
 // Composition root: picks the concrete implementations behind each port.
@@ -30,6 +31,7 @@ const app = createApp(
     icuStays: new PrismaIcuStayRepository(prisma),
     pharmacyItems: new PrismaPharmacyItemRepository(prisma),
     pharmacyMovements: new PrismaPharmacyStockMovementRepository(prisma),
+    medicalRecords: new PrismaMedicalRecordRepository(prisma),
     passwordHasher: new ScryptPasswordHasher(),
     tokens: new JwtTokenService({
       secret: env.jwtSecret,
