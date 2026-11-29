@@ -8,7 +8,11 @@ import { PrismaIcuStayRepository } from "./infrastructure/database/repositories/
 import { PrismaPatientRepository } from "./infrastructure/database/repositories/prisma-patient.repository";
 import { PrismaReservationRepository } from "./infrastructure/database/repositories/prisma-reservation.repository";
 import { PrismaUnitRepository } from "./infrastructure/database/repositories/prisma-unit.repository";
+import { PrismaOperatingRoomRepository } from "./infrastructure/database/repositories/prisma-operating-room.repository";
+import { PrismaInterventionRepository } from "./infrastructure/database/repositories/prisma-intervention.repository";
 import { PrismaUserRepository } from "./infrastructure/database/repositories/prisma-user.repository";
+import { PrismaPharmacyItemRepository } from "./infrastructure/database/repositories/prisma-pharmacy-item.repository";
+import { PrismaPharmacyStockMovementRepository } from "./infrastructure/database/repositories/prisma-pharmacy-stock-movement.repository";
 import { startServer } from "./presentation/server";
 
 // Composition root: picks the concrete implementations behind each port.
@@ -21,9 +25,16 @@ const app = createApp(
     reservations: new PrismaReservationRepository(prisma),
     units: new PrismaUnitRepository(prisma),
     beds: new PrismaBedRepository(prisma),
+    operatingRooms: new PrismaOperatingRoomRepository(prisma),
+    interventions: new PrismaInterventionRepository(prisma),
     icuStays: new PrismaIcuStayRepository(prisma),
+    pharmacyItems: new PrismaPharmacyItemRepository(prisma),
+    pharmacyMovements: new PrismaPharmacyStockMovementRepository(prisma),
     passwordHasher: new ScryptPasswordHasher(),
-    tokens: new JwtTokenService({ secret: env.jwtSecret, expiresIn: env.jwtExpiresIn }),
+    tokens: new JwtTokenService({
+      secret: env.jwtSecret,
+      expiresIn: env.jwtExpiresIn,
+    }),
   },
   env.corsOrigins,
 );
