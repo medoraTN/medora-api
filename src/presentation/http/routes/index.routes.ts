@@ -44,6 +44,9 @@ import { DeactivatePharmacyItemUseCase } from "../../../application/use-cases/de
 import { GetPharmacyItemUseCase } from "../../../application/use-cases/get-pharmacy-item.use-case";
 import { ListPharmacyItemsUseCase } from "../../../application/use-cases/list-pharmacy-items.use-case";
 import { UpdatePharmacyItemUseCase } from "../../../application/use-cases/update-pharmacy-item.use-case";
+import { CreatePharmacyStockMovementUseCase } from "../../../application/use-cases/create-pharmacy-stock-movement.use-case";
+import { ListPharmacyItemMovementsUseCase } from "../../../application/use-cases/list-pharmacy-item-movements.use-case";
+import { ListPharmacyStockMovementsUseCase } from "../../../application/use-cases/list-pharmacy-stock-movements.use-case";
 import type { BedRepository } from "../../../domain/repositories/bed.repository";
 import type { IcuStayRepository } from "../../../domain/repositories/icu-stay.repository";
 import type { PatientRepository } from "../../../domain/repositories/patient.repository";
@@ -52,6 +55,7 @@ import type { UnitRepository } from "../../../domain/repositories/unit.repositor
 import type { OperatingRoomRepository } from "../../../domain/repositories/operating-room.repository";
 import type { InterventionRepository } from "../../../domain/repositories/intervention.repository";
 import type { PharmacyItemRepository } from "../../../domain/repositories/pharmacy-item.repository";
+import type { PharmacyStockMovementRepository } from "../../../domain/repositories/pharmacy-stock-movement.repository";
 import type {
   UserManagementRepository,
   UserRepository,
@@ -66,6 +70,7 @@ import { UserController } from "../controllers/user.controller";
 import { OperatingRoomController } from "../controllers/operating-room.controller";
 import { InterventionController } from "../controllers/intervention.controller";
 import { PharmacyItemController } from "../controllers/pharmacy-item.controller";
+import { PharmacyStockMovementController } from "../controllers/pharmacy-stock-movement.controller";
 import { authenticate } from "../middlewares/auth.middleware";
 import { createAuthRouter } from "./auth.routes";
 import { createBedRouter } from "./bed.routes";
@@ -89,6 +94,7 @@ export interface ApiDependencies {
   interventions?: InterventionRepository;
   icuStays?: IcuStayRepository;
   pharmacyItems?: PharmacyItemRepository;
+  pharmacyMovements?: PharmacyStockMovementRepository;
   passwordHasher: PasswordHasher;
   tokens: TokenService;
 }
@@ -104,6 +110,7 @@ export function createApiRouter({
   interventions,
   icuStays,
   pharmacyItems,
+  pharmacyMovements,
   passwordHasher,
   tokens,
 }: ApiDependencies): Router {
@@ -203,7 +210,7 @@ export function createApiRouter({
       createInterventionRouter(interventionController, requireAuthentication),
     );
   }
-  if (pharmacyItems) {
+  if (pharmacyItems && pharmacyMovements) {
     const pharmacyController = new PharmacyItemController(
       new CreatePharmacyItemUseCase(pharmacyItems),
       new ListPharmacyItemsUseCase(pharmacyItems),
@@ -211,7 +218,12 @@ export function createApiRouter({
       new UpdatePharmacyItemUseCase(pharmacyItems),
       new DeactivatePharmacyItemUseCase(pharmacyItems),
     );
-    router.use("/pharmacy/items", createPharmacyItemRouter(pharmacyController, requireAuthentication));
+    const movementController = new PharmacyStockMovementController(
+      new CreatePharmacyStockMovementUseCase(pharmacyMovements, pharmacyItems),
+      new ListPharmacyStockMovementsUseCase(pharmacyMovements),
+      new ListPharmacyItemMovementsUseCase(pharmacyMovements, pharmacyItems),
+    );
+    router.use("/pharmacy/items", createPharmacyItemRouter(pharmacyController, movementController, requireAuthentication));
   }
   return router;
 }
