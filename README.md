@@ -1,7 +1,5 @@
 # Architecture Technique — Medora
 
-
-
 ## Configuration de la base de données
 
 Copiez `.env.example` vers `.env`, renseignez `DATABASE_URL`, puis lancez `npm run db:generate` et `npm run db:migrate`. Une base PostgreSQL isolée pour l’intégration est définie dans `docker-compose.test.yml`; démarrez-la avec `docker compose -f docker-compose.test.yml up -d`, puis exécutez `npm run db:migrate:test` avec `TEST_DATABASE_URL` configuré sur le port `5433`. Les migrations de test ne touchent pas à la base de développement.
@@ -16,15 +14,20 @@ Configuration : `JWT_SECRET` (obligatoire, 32 caractères minimum — l’API re
 
 En développement, le CORS autorise `http://localhost:4200` pour le frontend Angular. Configurez `CORS_ORIGINS` avec une liste d’origines séparées par des virgules pour les autres environnements. Les requêtes preflight `OPTIONS` autorisent `GET`, `POST`, `PATCH`, les en-têtes `Authorization` et `Content-Type`, sans cookies inter-origines. CORS ne remplace pas l’authentification JWT.
 
-| Route | Accès | Réponse |
-| :--- | :--- | :--- |
-| `POST /api/auth/login` | Public | `200 { token, user: { id, email, firstName, lastName, role } }` ; `401` si identifiants incorrects, compte inconnu ou désactivé (même réponse dans les trois cas) ; `400` si le corps est invalide |
-| `GET /api/auth/me` | JWT valide | `200 { user }` ; `401` si le jeton est absent, invalide, expiré ou si le compte est désactivé |
+| Route                  | Accès      | Réponse                                                                                                                                                                                            |
+| :--------------------- | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login` | Public     | `200 { token, user: { id, email, firstName, lastName, role } }` ; `401` si identifiants incorrects, compte inconnu ou désactivé (même réponse dans les trois cas) ; `400` si le corps est invalide |
+| `GET /api/auth/me`     | JWT valide | `200 { user }` ; `401` si le jeton est absent, invalide, expiré ou si le compte est désactivé                                                                                                      |
 
 Rôles gérés : `ADMIN`, `MEDICAL`, `ADMIN_STAFF`, `SUPERVISOR` (type `UserRole`, enum Prisma `UserRole`). Pour protéger une route, montez les middlewares dans cet ordre :
 
 ```ts
-router.post("/patients", authenticate(tokens), requireRole("ADMIN", "ADMIN_STAFF"), controller.create);
+router.post(
+  "/patients",
+  authenticate(tokens),
+  requireRole("ADMIN", "ADMIN_STAFF"),
+  controller.create,
+);
 ```
 
 - `authenticate` répond `401 Unauthorized` sans JWT valide ;
@@ -57,6 +60,14 @@ Les réservations représentent une prestation unique (`service`), avec `practit
 La création requiert `patientId`, `service`, `scheduledAt` (date ISO 8601 avec fuseau) et `durationMinutes` (entier positif); `practitioner` et `examination` sont facultatifs/nullables. Le statut initial est `PENDING`. `GET /api/reservations` accepte les filtres facultatifs `date=YYYY-MM-DD`, `status` et `patientId`; `date` couvre la journée UTC. Une création ou modification planifiée dans le passé renvoie `400 VALIDATION_ERROR`; un patient ou une réservation absent renvoie `404 NOT_FOUND`.
 
 Statuts : `PENDING`, `CONFIRMED`, `CANCELLED`, `COMPLETED`. Transitions autorisées : `PENDING` → `CONFIRMED` ou `CANCELLED`; `CONFIRMED` → `CANCELLED` ou `COMPLETED`. `CANCELLED` et `COMPLETED` sont terminaux. Une transition interdite, ou la modification d’une réservation terminale, renvoie `409 INVALID_RESERVATION_TRANSITION`.
+
+## Bloc opératoire et interventions (MED-22)
+
+Les salles de bloc sont des ressources distinctes des unités `OR` et de leurs lits. `POST /api/operating-rooms` crée une salle avec `name`, `service` et un `status` facultatif (statut initial `AVAILABLE` par défaut); `GET` liste les salles et `PATCH /api/operating-rooms/:id/status` change son statut parmi `AVAILABLE`, `OCCUPIED`, `PREPARING`, `CLEANING` et `MAINTENANCE`.
+
+`POST /api/interventions` reçoit `patientId`, `operatingRoomId`, `surgeon`, `scheduledAt` (ISO 8601 avec fuseau) et `durationMinutes` (entier de 1 à 1440); le statut initial est `PLANNED`. `GET /api/interventions` accepte `date=YYYY-MM-DD` (journée UTC), `operatingRoomId` et `status`. `PATCH /api/interventions/:id` modifie une intervention planifiée ou fait évoluer son statut; `DELETE` l’annule. `GET /api/interventions/:id/history` renvoie l’historique.
+
+Tous les rôles authentifiés peuvent consulter. `ADMIN`, `ADMIN_STAFF` et `MEDICAL` peuvent gérer salles et interventions; `SUPERVISOR` est en lecture seule. Transitions : `PLANNED` → `IN_PROGRESS` ou `CANCELLED`; `IN_PROGRESS` → `COMPLETED` ou `CANCELLED`; les deux derniers statuts sont terminaux. Les créneaux utilisent des intervalles `[début, fin)` : des interventions consécutives sont permises. `PLANNED` et `IN_PROGRESS` occupent la salle; les statuts terminaux ne bloquent plus un créneau. La vérification de collision et la sauvegarde de l’intervention avec son événement d’historique sont transactionnelles. Une collision renvoie `409 ROOM_SCHEDULE_CONFLICT`, une transition interdite `409 INVALID_INTERVENTION_TRANSITION`, une ressource absente `404 NOT_FOUND` et une entrée invalide `400 VALIDATION_ERROR`.
 
 ```text
 medora-api/
@@ -176,18 +187,18 @@ Réponse HTTP JSON → Angular
 
 ### Règle de dépendance
 
-| Couche | Dépend de | Ne doit jamais dépendre de |
-| :--- | :--- | :--- |
-| **`domain`** | Rien, sauf utilitaires métier purs | Express, Prisma, HTTP, base de données |
-| **`application`** | `domain` | Express, Prisma, HTTP |
-| **`infrastructure`** | `domain`, `application` | Doit implémenter les interfaces du domaine |
-| **`presentation`** | `application`, `domain` | Ne contient aucune règle métier |
-| **`main.ts`** | Toutes les couches | Composition et injection des dépendances |
+| Couche               | Dépend de                          | Ne doit jamais dépendre de                 |
+| :------------------- | :--------------------------------- | :----------------------------------------- |
+| **`domain`**         | Rien, sauf utilitaires métier purs | Express, Prisma, HTTP, base de données     |
+| **`application`**    | `domain`                           | Express, Prisma, HTTP                      |
+| **`infrastructure`** | `domain`, `application`            | Doit implémenter les interfaces du domaine |
+| **`presentation`**   | `application`, `domain`            | Ne contient aucune règle métier            |
+| **`main.ts`**        | Toutes les couches                 | Composition et injection des dépendances   |
 
 ### Tests backend
 
-| Type | Cible | Outil recommandé | Exemple |
-| :--- | :--- | :--- | :--- |
-| **Unitaires** | Entités, Value Objects, Use Cases | Jest | `update-patient-status.use-case.spec.ts` |
-| **Intégration** | Repository Prisma, base de test, authentification | Jest + Testcontainers ou SQLite/PostgreSQL de test | `prisma-patient.repository.spec.ts` |
-| **E2E** | Routes HTTP, middlewares, validation, réponses API | Supertest + Jest | `POST /api/patients` |
+| Type            | Cible                                              | Outil recommandé                                   | Exemple                                  |
+| :-------------- | :------------------------------------------------- | :------------------------------------------------- | :--------------------------------------- |
+| **Unitaires**   | Entités, Value Objects, Use Cases                  | Jest                                               | `update-patient-status.use-case.spec.ts` |
+| **Intégration** | Repository Prisma, base de test, authentification  | Jest + Testcontainers ou SQLite/PostgreSQL de test | `prisma-patient.repository.spec.ts`      |
+| **E2E**         | Routes HTTP, middlewares, validation, réponses API | Supertest + Jest                                   | `POST /api/patients`                     |

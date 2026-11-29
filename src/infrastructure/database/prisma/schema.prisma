@@ -72,6 +72,28 @@ enum BedAssignmentEvent {
   RELEASED
 }
 
+enum OperatingRoomStatus {
+  AVAILABLE
+  OCCUPIED
+  PREPARING
+  CLEANING
+  MAINTENANCE
+}
+
+enum InterventionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum InterventionHistoryAction {
+  CREATED
+  UPDATED
+  STATUS_CHANGED
+  CANCELLED
+}
+
 enum IcuCondition {
   STABLE
   WATCH
@@ -104,6 +126,7 @@ model Patient {
   statusHistory PatientStatusHistory[]
   currentBed    Bed?
   bedHistory    BedAssignmentHistory[]
+  interventions SurgicalIntervention[]
   icuStays      IcuStay[]
 
   @@index([lastName, firstName])
@@ -121,6 +144,52 @@ model Unit {
 
   @@index([kind])
   @@map("units")
+}
+
+model OperatingRoom {
+  id             String                  @id @default(cuid())
+  name           String                  @unique
+  service        String
+  status         OperatingRoomStatus     @default(AVAILABLE)
+  createdAt      DateTime                @default(now()) @map("created_at")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
+  interventions  SurgicalIntervention[]
+
+  @@index([status])
+  @@map("operating_rooms")
+}
+
+model SurgicalIntervention {
+  id              String                       @id @default(cuid())
+  patientId       String                       @map("patient_id")
+  patient         Patient                      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  operatingRoomId String                       @map("operating_room_id")
+  operatingRoom   OperatingRoom                @relation(fields: [operatingRoomId], references: [id], onDelete: Restrict)
+  surgeon         String
+  scheduledAt     DateTime                     @map("scheduled_at")
+  durationMinutes Int                          @map("duration_minutes")
+  status          InterventionStatus           @default(PLANNED)
+  createdAt       DateTime                     @default(now()) @map("created_at")
+  updatedAt       DateTime                     @updatedAt @map("updated_at")
+  history         SurgicalInterventionHistory[]
+
+  @@index([operatingRoomId, scheduledAt, status])
+  @@index([patientId, scheduledAt])
+  @@map("surgical_interventions")
+}
+
+model SurgicalInterventionHistory {
+  id             String                    @id @default(cuid())
+  interventionId String                    @map("intervention_id")
+  intervention   SurgicalIntervention     @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  action         InterventionHistoryAction
+  snapshot       Json
+  actorUserId    String                    @map("actor_user_id")
+  actor          User                      @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  createdAt      DateTime                  @default(now()) @map("created_at")
+
+  @@index([interventionId, createdAt])
+  @@map("surgical_intervention_history")
 }
 
 model Bed {
@@ -236,7 +305,8 @@ model User {
   statusChanges PatientStatusHistory[]
   adminActions  UserAuditLog[]         @relation("UserAuditActor")
   auditEvents   UserAuditLog[]         @relation("UserAuditTarget")
-  bedActions       BedAssignmentHistory[]
+  bedActions    BedAssignmentHistory[]
+  interventionActions SurgicalInterventionHistory[]
   icuAdmissions    IcuStay[]              @relation("IcuStayAdmittedBy")
   icuDischarges    IcuStay[]              @relation("IcuStayDischargedBy")
   icuStayActions   IcuStayHistory[]
