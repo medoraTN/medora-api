@@ -123,6 +123,9 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     await prisma.bed.deleteMany({ where: { id: { in: bedIds } } });
     await prisma.unit.deleteMany({ where: { id: { in: unitIds } } });
     await prisma.examRequest.deleteMany({ where: { id: { in: examRequestIds } } });
+    await prisma.reservationHistory.deleteMany({
+      where: { reservationId: { in: reservationIds } },
+    });
     await prisma.reservation.deleteMany({
       where: { id: { in: reservationIds } },
     });
@@ -223,25 +226,35 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     const user = await createUser();
     const patient = await createPatient();
     await expect(
-      reservations.create({
-        patientId: "missing-patient",
+      reservations.create(
+        {
+          patientId: "missing-patient",
+          serviceType: "IMAGING",
+          service: "Emergency imaging",
+          practitioner: null,
+          examination: null,
+          roomId: null,
+          scheduledAt: new Date(Date.now() + 60_000),
+          durationMinutes: 30,
+          status: "PENDING",
+        },
+        user.id,
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const reservation = await reservations.create(
+      {
+        patientId: patient.id,
+        serviceType: "IMAGING",
         service: "Emergency imaging",
         practitioner: null,
-        examination: null,
+        examination: "X-ray",
+        roomId: null,
         scheduledAt: new Date(Date.now() + 60_000),
         durationMinutes: 30,
         status: "PENDING",
-      }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    const reservation = await reservations.create({
-      patientId: patient.id,
-      service: "Emergency imaging",
-      practitioner: null,
-      examination: "X-ray",
-      scheduledAt: new Date(Date.now() + 60_000),
-      durationMinutes: 30,
-      status: "PENDING",
-    });
+      },
+      user.id,
+    );
     reservationIds.push(reservation.id);
 
     await expect(users.findByEmail(user.email)).resolves.toMatchObject({
@@ -249,6 +262,7 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     });
     await expect(reservations.findById(reservation.id)).resolves.toMatchObject({
       patientId: patient.id,
+      serviceType: "IMAGING",
     });
     await expect(reservations.listByPatient(patient.id)).resolves.toEqual([
       expect.objectContaining({ id: reservation.id }),
@@ -258,24 +272,35 @@ describe("Prisma repositories against PostgreSQL test database", () => {
         date: reservation.scheduledAt.toISOString().slice(0, 10),
         status: "PENDING",
         patientId: patient.id,
+        serviceType: "IMAGING",
       }),
     ).resolves.toEqual([expect.objectContaining({ id: reservation.id })]);
 
     await expect(
-      reservations.update(reservation.id, {
-        service: "Updated imaging",
-        status: "CONFIRMED",
-      }),
+      reservations.update(
+        reservation.id,
+        {
+          service: "Updated imaging",
+          status: "CONFIRMED",
+        },
+        user.id,
+      ),
     ).resolves.toMatchObject({
       service: "Updated imaging",
       status: "CONFIRMED",
     });
     await expect(
-      reservations.updateStatus(reservation.id, "COMPLETED"),
+      reservations.updateStatus(reservation.id, "COMPLETED", user.id),
     ).resolves.toMatchObject({ status: "COMPLETED" });
     await expect(
-      reservations.update("missing-reservation", { service: "No record" }),
+      reservations.update("missing-reservation", { service: "No record" }, user.id),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(reservations.history(reservation.id)).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ action: "CREATED", actorUserId: user.id }),
+        expect.objectContaining({ action: "STATUS_CHANGED" }),
+      ]),
+    );
 
     const updated = await patients.updateStatus(
       patient.id,
