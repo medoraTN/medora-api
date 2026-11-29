@@ -15,6 +15,12 @@ import { AdmitIcuStayUseCase } from "../../../application/use-cases/admit-icu-st
 import { AssignBedUseCase } from "../../../application/use-cases/assign-bed.use-case";
 import { CreateBedUseCase } from "../../../application/use-cases/create-bed.use-case";
 import { CreateUnitUseCase } from "../../../application/use-cases/create-unit.use-case";
+import { CancelExamRequestUseCase } from "../../../application/use-cases/cancel-exam-request.use-case";
+import { CreateExamRequestUseCase } from "../../../application/use-cases/create-exam-request.use-case";
+import { ListExamRequestsUseCase } from "../../../application/use-cases/list-exam-requests.use-case";
+import { ListPatientExamsUseCase } from "../../../application/use-cases/list-patient-exams.use-case";
+import { MarkExamResultUseCase } from "../../../application/use-cases/mark-exam-result.use-case";
+import { UpdateExamRequestUseCase } from "../../../application/use-cases/update-exam-request.use-case";
 import { CreateUserUseCase } from "../../../application/use-cases/create-user.use-case";
 import { DischargeIcuStayUseCase } from "../../../application/use-cases/discharge-icu-stay.use-case";
 import { ListBedHistoryUseCase } from "../../../application/use-cases/list-bed-history.use-case";
@@ -53,6 +59,7 @@ import { GetMedicalRecordUseCase } from "../../../application/use-cases/get-medi
 import { UpdateMedicalRecordUseCase } from "../../../application/use-cases/update-medical-record.use-case";
 import type { BedRepository } from "../../../domain/repositories/bed.repository";
 import type { IcuStayRepository } from "../../../domain/repositories/icu-stay.repository";
+import type { ExamRequestRepository } from "../../../domain/repositories/exam-request.repository";
 import type { MedicalRecordRepository } from "../../../domain/repositories/medical-record.repository";
 import type { PatientRepository } from "../../../domain/repositories/patient.repository";
 import type { ReservationRepository } from "../../../domain/repositories/reservation.repository";
@@ -68,6 +75,7 @@ import type {
 import { AuthController } from "../controllers/auth.controller";
 import { BedController } from "../controllers/bed.controller";
 import { IcuController } from "../controllers/icu.controller";
+import { ExamRequestController } from "../controllers/exam-request.controller";
 import { MedicalRecordController } from "../controllers/medical-record.controller";
 import { PatientController } from "../controllers/patient.controller";
 import { ReservationController } from "../controllers/reservation.controller";
@@ -81,6 +89,7 @@ import { authenticate } from "../middlewares/auth.middleware";
 import { createAuthRouter } from "./auth.routes";
 import { createBedRouter } from "./bed.routes";
 import { createIcuRouter } from "./icu.routes";
+import { createExamRequestRouter } from "./exam-request.routes";
 import { createMedicalRecordRouter } from "./medical-record.routes";
 import { createPatientRouter } from "./patient.routes";
 import { createReservationRouter } from "./reservation.routes";
@@ -102,6 +111,7 @@ export interface ApiDependencies {
   icuStays?: IcuStayRepository;
   pharmacyItems?: PharmacyItemRepository;
   pharmacyMovements?: PharmacyStockMovementRepository;
+  examRequests?: ExamRequestRepository;
   medicalRecords?: MedicalRecordRepository;
   passwordHasher: PasswordHasher;
   tokens: TokenService;
@@ -119,6 +129,7 @@ export function createApiRouter({
   icuStays,
   pharmacyItems,
   pharmacyMovements,
+  examRequests,
   medicalRecords,
   passwordHasher,
   tokens,
@@ -245,6 +256,17 @@ export function createApiRouter({
       new ListPharmacyItemMovementsUseCase(pharmacyMovements, pharmacyItems),
     );
     router.use("/pharmacy/items", createPharmacyItemRouter(pharmacyController, movementController, requireAuthentication));
+  }
+  if (examRequests) {
+    const examRequestController = new ExamRequestController(
+      new CreateExamRequestUseCase(examRequests, patients),
+      new ListExamRequestsUseCase(examRequests),
+      new ListPatientExamsUseCase(examRequests, patients),
+      new UpdateExamRequestUseCase(examRequests),
+      new CancelExamRequestUseCase(examRequests),
+      new MarkExamResultUseCase(examRequests),
+    );
+    router.use("/exams", createExamRequestRouter(examRequestController, requireAuthentication));
   }
   return router;
 }

@@ -126,6 +126,28 @@ enum PharmacyMovementReason {
   CORRECTION
 }
 
+enum ExamType {
+  BIOLOGY
+  RADIOLOGY
+  ULTRASOUND
+  CT
+  MRI
+  OTHER
+}
+
+enum ExamPriority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
+enum ExamStatus {
+  REQUESTED
+  SCHEDULED
+  IN_PROGRESS
+  RESULT_AVAILABLE
+  CANCELLED
+}
 model Patient {
   id            String                 @id @default(cuid())
   recordNumber  String                 @unique @map("record_number")
@@ -142,6 +164,7 @@ model Patient {
   createdAt     DateTime               @default(now()) @map("created_at")
   updatedAt     DateTime               @updatedAt @map("updated_at")
   reservations   Reservation[]
+  examRequests   ExamRequest[]
   statusHistory  PatientStatusHistory[]
   currentBed     Bed?
   bedHistory     BedAssignmentHistory[]
@@ -376,6 +399,29 @@ model Reservation {
   @@map("reservations")
 }
 
+model ExamRequest {
+  id          String       @id @default(cuid())
+  patientId   String       @map("patient_id")
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  type        ExamType
+  description String
+  requestedAt DateTime     @map("requested_at")
+  priority    ExamPriority @default(ROUTINE)
+  status      ExamStatus   @default(REQUESTED)
+  resultNote  String?      @map("result_note")
+  resultLink  String?      @map("result_link")
+  scheduledAt DateTime?    @map("scheduled_at")
+  createdById String       @map("created_by_id")
+  createdBy   User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  @@index([patientId, requestedAt])
+  @@index([status, requestedAt])
+  @@index([scheduledAt])
+  @@map("exam_requests")
+}
+
 model User {
   id            String                 @id @default(cuid())
   email         String                 @unique
@@ -387,6 +433,7 @@ model User {
   createdAt     DateTime               @default(now()) @map("created_at")
   updatedAt     DateTime               @updatedAt @map("updated_at")
   statusChanges PatientStatusHistory[]
+  examRequests  ExamRequest[]
   adminActions  UserAuditLog[]         @relation("UserAuditActor")
   auditEvents   UserAuditLog[]         @relation("UserAuditTarget")
   bedActions    BedAssignmentHistory[]
