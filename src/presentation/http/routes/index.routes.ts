@@ -54,9 +54,13 @@ import { UpdatePharmacyItemUseCase } from "../../../application/use-cases/update
 import { CreatePharmacyStockMovementUseCase } from "../../../application/use-cases/create-pharmacy-stock-movement.use-case";
 import { ListPharmacyItemMovementsUseCase } from "../../../application/use-cases/list-pharmacy-item-movements.use-case";
 import { ListPharmacyStockMovementsUseCase } from "../../../application/use-cases/list-pharmacy-stock-movements.use-case";
+import { AddClinicalNoteUseCase } from "../../../application/use-cases/add-clinical-note.use-case";
+import { GetMedicalRecordUseCase } from "../../../application/use-cases/get-medical-record.use-case";
+import { UpdateMedicalRecordUseCase } from "../../../application/use-cases/update-medical-record.use-case";
 import type { BedRepository } from "../../../domain/repositories/bed.repository";
 import type { IcuStayRepository } from "../../../domain/repositories/icu-stay.repository";
 import type { ExamRequestRepository } from "../../../domain/repositories/exam-request.repository";
+import type { MedicalRecordRepository } from "../../../domain/repositories/medical-record.repository";
 import type { PatientRepository } from "../../../domain/repositories/patient.repository";
 import type { ReservationRepository } from "../../../domain/repositories/reservation.repository";
 import type { UnitRepository } from "../../../domain/repositories/unit.repository";
@@ -72,6 +76,7 @@ import { AuthController } from "../controllers/auth.controller";
 import { BedController } from "../controllers/bed.controller";
 import { IcuController } from "../controllers/icu.controller";
 import { ExamRequestController } from "../controllers/exam-request.controller";
+import { MedicalRecordController } from "../controllers/medical-record.controller";
 import { PatientController } from "../controllers/patient.controller";
 import { ReservationController } from "../controllers/reservation.controller";
 import { UnitController } from "../controllers/unit.controller";
@@ -85,6 +90,7 @@ import { createAuthRouter } from "./auth.routes";
 import { createBedRouter } from "./bed.routes";
 import { createIcuRouter } from "./icu.routes";
 import { createExamRequestRouter } from "./exam-request.routes";
+import { createMedicalRecordRouter } from "./medical-record.routes";
 import { createPatientRouter } from "./patient.routes";
 import { createReservationRouter } from "./reservation.routes";
 import { createUnitRouter } from "./unit.routes";
@@ -106,6 +112,7 @@ export interface ApiDependencies {
   pharmacyItems?: PharmacyItemRepository;
   pharmacyMovements?: PharmacyStockMovementRepository;
   examRequests?: ExamRequestRepository;
+  medicalRecords?: MedicalRecordRepository;
   passwordHasher: PasswordHasher;
   tokens: TokenService;
 }
@@ -123,6 +130,7 @@ export function createApiRouter({
   pharmacyItems,
   pharmacyMovements,
   examRequests,
+  medicalRecords,
   passwordHasher,
   tokens,
 }: ApiDependencies): Router {
@@ -157,6 +165,17 @@ export function createApiRouter({
     "/patients",
     createPatientRouter(patientController, requireAuthentication),
   );
+  if (medicalRecords) {
+    const medicalRecordController = new MedicalRecordController(
+      new GetMedicalRecordUseCase(medicalRecords, patients),
+      new UpdateMedicalRecordUseCase(medicalRecords, patients),
+      new AddClinicalNoteUseCase(medicalRecords, patients),
+    );
+    router.use(
+      "/patients/:patientId/medical-record",
+      createMedicalRecordRouter(medicalRecordController, requireAuthentication),
+    );
+  }
   if (reservations) {
     const reservationController = new ReservationController(
       new CreateReservationUseCase(reservations, patients),

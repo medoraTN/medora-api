@@ -163,17 +163,46 @@ model Patient {
   internalNotes String?                @map("internal_notes")
   createdAt     DateTime               @default(now()) @map("created_at")
   updatedAt     DateTime               @updatedAt @map("updated_at")
-  reservations  Reservation[]
-  examRequests  ExamRequest[]
-  statusHistory PatientStatusHistory[]
-  currentBed    Bed?
-  bedHistory    BedAssignmentHistory[]
-  interventions SurgicalIntervention[]
-  icuStays      IcuStay[]
+  reservations   Reservation[]
+  examRequests   ExamRequest[]
+  statusHistory  PatientStatusHistory[]
+  currentBed     Bed?
+  bedHistory     BedAssignmentHistory[]
+  interventions  SurgicalIntervention[]
+  icuStays       IcuStay[]
+  medicalRecord  MedicalRecord?
 
   @@index([lastName, firstName])
   @@index([status])
   @@map("patients")
+}
+
+model MedicalRecord {
+  id               String         @id @default(cuid())
+  patientId        String         @unique @map("patient_id")
+  patient          Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  admissionReason  String?        @map("admission_reason")
+  allergies        String?
+  essentialHistory String?        @map("essential_history")
+  diagnosis        String?
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  notes            ClinicalNote[]
+
+  @@map("medical_records")
+}
+
+model ClinicalNote {
+  id              String        @id @default(cuid())
+  medicalRecordId String        @map("medical_record_id")
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  content         String
+  authorId        String        @map("author_id")
+  author          User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@index([medicalRecordId, createdAt])
+  @@map("clinical_notes")
 }
 
 model PharmacyItem {
@@ -413,6 +442,7 @@ model User {
   icuDischarges    IcuStay[]              @relation("IcuStayDischargedBy")
   icuStayActions   IcuStayHistory[]
   pharmacyMovements PharmacyStockMovement[]
+  clinicalNotes    ClinicalNote[]
 
   @@map("users")
 }
