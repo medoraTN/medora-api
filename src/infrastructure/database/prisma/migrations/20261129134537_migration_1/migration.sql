@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "surgical_interventions_operating_room_id_scheduled_at_status_id" RENAME TO "surgical_interventions_operating_room_id_scheduled_at_statu_idx";
