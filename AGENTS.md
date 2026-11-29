@@ -20,6 +20,8 @@ Reservation routes are mounted only when `ApiDependencies.reservations` is suppl
 
 Unit and bed routes mount only when both `ApiDependencies.units` and `ApiDependencies.beds` are supplied. Units are Urgence (`EMERGENCY`), Bloc (`OR`), and ICU. Beds carry `code`, `type` (`STANDARD`/`MONITORING`/`ISOLATION`), and `status` (`FREE`/`OCCUPIED`/`CLEANING`/`MAINTENANCE`/`RESERVED`). `ADMIN`/`ADMIN_STAFF` create units and beds; `ADMIN`/`ADMIN_STAFF`/`MEDICAL` assign, transfer, release, and update status; all four roles read beds/units and history. Occupied beds return `409 BED_NOT_AVAILABLE` on reassignment; patients already in a bed return `409 PATIENT_ALREADY_ASSIGNED`. Manual status rules live in `src/domain/value-objects/bed-status.vo.ts` (`409 INVALID_BED_STATUS_TRANSITION`). Assignment history (`ASSIGNED`/`TRANSFERRED`/`RELEASED`) is written in the same Prisma transaction as the bed mutation.
 
+ICU stay routes mount under `/api/icu` when `ApiDependencies.icuStays` is also supplied with units/beds. An ICU admission requires an ICU-unit bed, creates an active stay (`STABLE`/`WATCH`/`CRITICAL`), and assigns or transfers the patient onto that bed. Discharge closes the stay and releases the bed when it still holds that patient. Condition/notes updates and admit/discharge events are recorded in `icu_stay_history`. Write roles: `ADMIN`/`ADMIN_STAFF`/`MEDICAL`; all four roles may read stays and history. No real-time monitoring or vitals in this scope.
+
 ## Development and Validation
 
 - `npm run dev` starts the API in watch mode; `npm run build` compiles `src/`; `npm start` runs `dist/main.js`.
