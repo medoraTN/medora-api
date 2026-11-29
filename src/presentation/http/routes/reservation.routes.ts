@@ -12,6 +12,7 @@ export function createReservationRouter(
   const router = Router();
   router.post("/", authenticate, requireRole(...WRITE_ROLES), controller.create);
   router.get("/", authenticate, requireRole(...READ_ROLES), controller.list);
+  router.get("/reminders", authenticate, requireRole(...READ_ROLES), controller.reminders);
   router.get("/slots", authenticate, requireRole(...READ_ROLES), controller.slots);
   router.get("/:id/history", authenticate, requireRole(...READ_ROLES), controller.history);
   router.post(

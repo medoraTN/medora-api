@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { CancelReservationUseCase } from "../../../application/use-cases/cancel-reservation.use-case";
 import type { CreateReservationUseCase } from "../../../application/use-cases/create-reservation.use-case";
 import type { ListReservationHistoryUseCase } from "../../../application/use-cases/list-reservation-history.use-case";
+import type { ListReservationRemindersUseCase } from "../../../application/use-cases/list-reservation-reminders.use-case";
 import type { ListReservationSlotsUseCase } from "../../../application/use-cases/list-reservation-slots.use-case";
 import type { ListReservationsUseCase } from "../../../application/use-cases/list-reservations.use-case";
 import type { RescheduleReservationUseCase } from "../../../application/use-cases/reschedule-reservation.use-case";
@@ -11,6 +12,7 @@ import type { UpdateReservationRecord } from "../../../domain/repositories/reser
 import {
   cancelReservationSchema,
   createReservationSchema,
+  listReservationRemindersQuerySchema,
   listReservationSlotsQuerySchema,
   listReservationsQuerySchema,
   reservationIdParamsSchema,
@@ -22,6 +24,7 @@ export class ReservationController {
   constructor(
     private readonly createReservation: CreateReservationUseCase,
     private readonly listReservations: ListReservationsUseCase,
+    private readonly listReminders: ListReservationRemindersUseCase,
     private readonly listSlots: ListReservationSlotsUseCase,
     private readonly updateReservation: UpdateReservationUseCase,
     private readonly rescheduleReservation: RescheduleReservationUseCase,
@@ -38,6 +41,14 @@ export class ReservationController {
   list = async (req: Request, res: Response): Promise<void> => {
     const query = listReservationsQuerySchema.parse(req.query);
     const items = await this.listReservations.execute(
+      Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined)),
+    );
+    res.status(200).json({ items });
+  };
+
+  reminders = async (req: Request, res: Response): Promise<void> => {
+    const query = listReservationRemindersQuerySchema.parse(req.query);
+    const items = await this.listReminders.execute(
       Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined)),
     );
     res.status(200).json({ items });

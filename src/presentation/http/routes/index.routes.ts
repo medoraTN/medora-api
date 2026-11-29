@@ -10,6 +10,7 @@ import { UpdatePatientStatusUseCase } from "../../../application/use-cases/updat
 import { CreateReservationUseCase } from "../../../application/use-cases/create-reservation.use-case";
 import { CancelReservationUseCase } from "../../../application/use-cases/cancel-reservation.use-case";
 import { ListReservationHistoryUseCase } from "../../../application/use-cases/list-reservation-history.use-case";
+import { ListReservationRemindersUseCase } from "../../../application/use-cases/list-reservation-reminders.use-case";
 import { ListReservationSlotsUseCase } from "../../../application/use-cases/list-reservation-slots.use-case";
 import { ListReservationsUseCase } from "../../../application/use-cases/list-reservations.use-case";
 import { RescheduleReservationUseCase } from "../../../application/use-cases/reschedule-reservation.use-case";
@@ -185,6 +186,7 @@ export function createApiRouter({
     const reservationController = new ReservationController(
       new CreateReservationUseCase(reservations, patients),
       new ListReservationsUseCase(reservations),
+      new ListReservationRemindersUseCase(reservations),
       new ListReservationSlotsUseCase(reservations),
       new UpdateReservationUseCase(reservations),
       new RescheduleReservationUseCase(reservations),

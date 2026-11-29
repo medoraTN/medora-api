@@ -219,6 +219,50 @@ describe("reservation endpoints", () => {
     expect(invalid.body.error.code).toBe("INVALID_RESERVATION_TRANSITION");
   });
 
+  it("lists upcoming reminders and excludes cancelled reservations", async () => {
+    const { response: upcoming } = await createReservation("ADMIN_STAFF", {
+      serviceType: "CONSULTATION",
+      scheduledAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    });
+    const { response: cancelledCreate } = await createReservation("ADMIN_STAFF", {
+      serviceType: "LAB",
+      scheduledAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+    });
+    await request(app)
+      .delete(`/api/reservations/${cancelledCreate.body.reservation.id}`)
+      .set("Authorization", authorization("ADMIN_STAFF"))
+      .send({ reason: "Annulé" });
+
+    for (const role of USER_ROLES) {
+      const response = await request(app)
+        .get("/api/reservations/reminders")
+        .set("Authorization", authorization(role));
+      expect(response.status).toBe(200);
+      expect(response.body.items.map((item: { id: string }) => item.id)).toContain(
+        upcoming.body.reservation.id,
+      );
+      expect(response.body.items.map((item: { id: string }) => item.id)).not.toContain(
+        cancelledCreate.body.reservation.id,
+      );
+    }
+
+    const filtered = await request(app)
+      .get("/api/reservations/reminders")
+      .query({ serviceType: "CONSULTATION", status: "PENDING" })
+      .set("Authorization", authorization("SUPERVISOR"));
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.items).toEqual([
+      expect.objectContaining({ id: upcoming.body.reservation.id, serviceType: "CONSULTATION" }),
+    ]);
+
+    const invalid = await request(app)
+      .get("/api/reservations/reminders")
+      .query({ status: "CANCELLED" })
+      .set("Authorization", authorization("ADMIN"));
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
   it("soft-cancels a reservation with an optional reason", async () => {
     const { response: created } = await createReservation();
     const id = created.body.reservation.id as string;
