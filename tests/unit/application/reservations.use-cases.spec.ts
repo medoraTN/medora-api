@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CancelReservationUseCase } from "../../../src/application/use-cases/cancel-reservation.use-case";
 import { CreateReservationUseCase } from "../../../src/application/use-cases/create-reservation.use-case";
+import { ListReservationRemindersUseCase } from "../../../src/application/use-cases/list-reservation-reminders.use-case";
 import { ListReservationSlotsUseCase } from "../../../src/application/use-cases/list-reservation-slots.use-case";
 import { RescheduleReservationUseCase } from "../../../src/application/use-cases/reschedule-reservation.use-case";
 import { UpdateReservationUseCase } from "../../../src/application/use-cases/update-reservation.use-case";
@@ -186,5 +187,57 @@ describe("reservation use cases", () => {
     await expect(cancel.execute(completed.id, actorId)).rejects.toMatchObject({
       code: "INVALID_RESERVATION_TRANSITION",
     });
+  });
+
+  it("lists reminders for today and the next 7 days without cancelled items", async () => {
+    const patient = await patients.create(createPatientInput());
+    const create = new CreateReservationUseCase(reservations, patients, () => now);
+    const today = await create.execute(
+      {
+        patientId: patient.id,
+        serviceType: "CONSULTATION",
+        scheduledAt: new Date("2030-01-01T14:00:00.000Z"),
+        durationMinutes: 30,
+      },
+      actorId,
+    );
+    const inWindow = await create.execute(
+      {
+        patientId: patient.id,
+        serviceType: "LAB",
+        scheduledAt: new Date("2030-01-08T09:00:00.000Z"),
+        durationMinutes: 20,
+      },
+      actorId,
+    );
+    await create.execute(
+      {
+        patientId: patient.id,
+        serviceType: "EXAM",
+        scheduledAt: new Date("2030-01-09T09:00:00.000Z"),
+        durationMinutes: 20,
+      },
+      actorId,
+    );
+    const cancelled = await create.execute(
+      {
+        patientId: patient.id,
+        serviceType: "IMAGING",
+        scheduledAt: new Date("2030-01-03T11:00:00.000Z"),
+        durationMinutes: 30,
+      },
+      actorId,
+    );
+    await new CancelReservationUseCase(reservations).execute(cancelled.id, actorId, "Absent");
+
+    const reminders = new ListReservationRemindersUseCase(reservations, () => now);
+    const items = await reminders.execute();
+    expect(items.map((item) => item.id)).toEqual([today.id, inWindow.id]);
+
+    const byService = await reminders.execute({ serviceType: "LAB" });
+    expect(byService.map((item) => item.id)).toEqual([inWindow.id]);
+
+    const byDate = await reminders.execute({ date: "2030-01-01" });
+    expect(byDate.map((item) => item.id)).toEqual([today.id]);
   });
 });

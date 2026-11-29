@@ -49,6 +49,22 @@ export const listReservationsQuerySchema = z
   })
   .strict();
 
+const reminderStatuses = [
+  "PENDING",
+  "CONFIRMED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "POSTPONED",
+] as const;
+
+export const listReservationRemindersQuerySchema = z
+  .object({
+    date: z.iso.date().optional(),
+    status: z.enum(reminderStatuses).optional(),
+    serviceType: z.enum(serviceTypes).optional(),
+  })
+  .strict();
+
 export const listReservationSlotsQuerySchema = z
   .object({
     date: z.iso.date(),
