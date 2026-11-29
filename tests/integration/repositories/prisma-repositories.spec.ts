@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../../../src/infrastructure/database/prisma/client";
 import { PrismaBedRepository } from "../../../src/infrastructure/database/repositories/prisma-bed.repository";
 import { PrismaIcuStayRepository } from "../../../src/infrastructure/database/repositories/prisma-icu-stay.repository";
+import { PrismaExamRequestRepository } from "../../../src/infrastructure/database/repositories/prisma-exam-request.repository";
 import { PrismaPatientRepository } from "../../../src/infrastructure/database/repositories/prisma-patient.repository";
 import { PrismaReservationRepository } from "../../../src/infrastructure/database/repositories/prisma-reservation.repository";
 import { PrismaUnitRepository } from "../../../src/infrastructure/database/repositories/prisma-unit.repository";
@@ -10,9 +11,11 @@ import { PrismaOperatingRoomRepository } from "../../../src/infrastructure/datab
 import { PrismaInterventionRepository } from "../../../src/infrastructure/database/repositories/prisma-intervention.repository";
 import { PrismaPharmacyItemRepository } from "../../../src/infrastructure/database/repositories/prisma-pharmacy-item.repository";
 import { PrismaPharmacyStockMovementRepository } from "../../../src/infrastructure/database/repositories/prisma-pharmacy-stock-movement.repository";
+import { PrismaMedicalRecordRepository } from "../../../src/infrastructure/database/repositories/prisma-medical-record.repository";
 
 const patients = new PrismaPatientRepository(prisma);
 const reservations = new PrismaReservationRepository(prisma);
+const examRequests = new PrismaExamRequestRepository(prisma);
 const users = new PrismaUserRepository(prisma);
 const units = new PrismaUnitRepository(prisma);
 const beds = new PrismaBedRepository(prisma);
@@ -21,6 +24,7 @@ const interventions = new PrismaInterventionRepository(prisma);
 const icuStays = new PrismaIcuStayRepository(prisma);
 const pharmacyItems = new PrismaPharmacyItemRepository(prisma);
 const pharmacyMovements = new PrismaPharmacyStockMovementRepository(prisma);
+const medicalRecords = new PrismaMedicalRecordRepository(prisma);
 const patientIds: string[] = [];
 const userIds: string[] = [];
 const reservationIds: string[] = [];
@@ -29,8 +33,10 @@ const bedIds: string[] = [];
 const operatingRoomIds: string[] = [];
 const interventionIds: string[] = [];
 const icuStayIds: string[] = [];
-  const pharmacyItemIds: string[] = [];
-  const pharmacyMovementIds: string[] = [];
+const pharmacyItemIds: string[] = [];
+const pharmacyMovementIds: string[] = [];
+const examRequestIds: string[] = [];
+const medicalRecordIds: string[] = [];
 
 function newPatient() {
   const id = randomUUID();
@@ -89,6 +95,10 @@ describe("Prisma repositories against PostgreSQL test database", () => {
 
   afterAll(async () => {
     await prisma.pharmacyStockMovement.deleteMany({ where: { id: { in: pharmacyMovementIds } } });
+    await prisma.clinicalNote.deleteMany({
+      where: { medicalRecordId: { in: medicalRecordIds } },
+    });
+    await prisma.medicalRecord.deleteMany({ where: { id: { in: medicalRecordIds } } });
     await prisma.pharmacyItem.deleteMany({ where: { id: { in: pharmacyItemIds } } });
     await prisma.surgicalInterventionHistory.deleteMany({
       where: { interventionId: { in: interventionIds } },
@@ -112,6 +122,7 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     });
     await prisma.bed.deleteMany({ where: { id: { in: bedIds } } });
     await prisma.unit.deleteMany({ where: { id: { in: unitIds } } });
+    await prisma.examRequest.deleteMany({ where: { id: { in: examRequestIds } } });
     await prisma.reservation.deleteMany({
       where: { id: { in: reservationIds } },
     });
@@ -311,6 +322,57 @@ describe("Prisma repositories against PostgreSQL test database", () => {
         where: { patientId: rollbackPatient.id },
       }),
     ).resolves.toBe(0);
+  });
+
+  it("persists exam requests and filters by bucket and patient", async () => {
+    const user = await createUser();
+    const patient = await createPatient();
+    const requestedAt = new Date("2030-03-01T08:00:00.000Z");
+
+    await expect(examRequests.create({
+      patientId: "missing-patient",
+      type: "BIOLOGY",
+      description: "NFS",
+      requestedAt,
+      priority: "ROUTINE",
+      status: "REQUESTED",
+      resultNote: null,
+      resultLink: null,
+      scheduledAt: null,
+      createdById: user.id,
+    })).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    const exam = await examRequests.create({
+      patientId: patient.id,
+      type: "RADIOLOGY",
+      description: "Radio thorax",
+      requestedAt,
+      priority: "URGENT",
+      status: "REQUESTED",
+      resultNote: null,
+      resultLink: null,
+      scheduledAt: null,
+      createdById: user.id,
+    });
+    examRequestIds.push(exam.id);
+
+    await expect(examRequests.list({ bucket: "pending", patientId: patient.id }))
+      .resolves.toEqual([expect.objectContaining({ id: exam.id })]);
+    await expect(examRequests.list({ bucket: "today", date: "2030-03-01" }))
+      .resolves.toEqual([expect.objectContaining({ id: exam.id })]);
+    await expect(examRequests.listByPatient(patient.id))
+      .resolves.toEqual([expect.objectContaining({ id: exam.id, type: "RADIOLOGY" })]);
+
+    const withResult = await examRequests.update(exam.id, {
+      status: "RESULT_AVAILABLE",
+      resultNote: "RAS",
+      resultLink: "https://files.example/result.pdf",
+    });
+    expect(withResult).toMatchObject({ status: "RESULT_AVAILABLE", resultNote: "RAS" });
+    await expect(examRequests.list({ bucket: "available" }))
+      .resolves.toEqual(expect.arrayContaining([expect.objectContaining({ id: exam.id })]));
+    await expect(examRequests.update("missing-exam", { description: "No record" }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("persists safe user management changes with audit rows transactionally", async () => {
@@ -546,6 +608,42 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     expect(history.map((entry) => entry.event)).toEqual(
       expect.arrayContaining(["ADMITTED", "CONDITION_CHANGED", "NOTES_UPDATED", "DISCHARGED"]),
     );
+  });
+
+  it("persists a medical record with chronological clinical notes", async () => {
+    const author = await createUser();
+    const patient = await createPatient();
+    const record = await medicalRecords.create({
+      patientId: patient.id,
+      admissionReason: patient.arrivalReason,
+      allergies: null,
+      essentialHistory: null,
+      diagnosis: null,
+    });
+    medicalRecordIds.push(record.id);
+
+    await expect(medicalRecords.update(record.id, {
+      allergies: "Pénicilline",
+      diagnosis: "Suspicion angor",
+    })).resolves.toMatchObject({ allergies: "Pénicilline", diagnosis: "Suspicion angor" });
+
+    const first = await medicalRecords.addNote({
+      medicalRecordId: record.id,
+      content: "ECG en cours",
+      authorId: author.id,
+    });
+    const second = await medicalRecords.addNote({
+      medicalRecordId: record.id,
+      content: "Troponines négatives",
+      authorId: author.id,
+    });
+    expect(first.author.id).toBe(author.id);
+    const withNotes = await medicalRecords.findByPatientIdWithNotes(patient.id);
+    expect(withNotes?.notes.map((note) => note.content)).toEqual([
+      "ECG en cours",
+      "Troponines négatives",
+    ]);
+    expect(second.createdAt.getTime()).toBeGreaterThanOrEqual(first.createdAt.getTime());
   });
 
   it("persists pharmacy catalogue items, search, updates and deactivation", async () => {

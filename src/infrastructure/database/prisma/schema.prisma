@@ -164,54 +164,46 @@ model Patient {
   internalNotes String?                @map("internal_notes")
   createdAt     DateTime               @default(now()) @map("created_at")
   updatedAt     DateTime               @updatedAt @map("updated_at")
-  reservations  Reservation[]
-  statusHistory PatientStatusHistory[]
-  currentBed    Bed?
-  bedHistory    BedAssignmentHistory[]
-  interventions SurgicalIntervention[]
-  icuStays      IcuStay[]
-  examRequests  ExamRequest[]
+  reservations   Reservation[]
+  examRequests   ExamRequest[]
+  statusHistory  PatientStatusHistory[]
+  currentBed     Bed?
+  bedHistory     BedAssignmentHistory[]
+  interventions  SurgicalIntervention[]
+  icuStays       IcuStay[]
+  medicalRecord  MedicalRecord?
 
   @@index([lastName, firstName])
   @@index([status])
   @@map("patients")
 }
 
-model ExamRequest {
-  id          String              @id @default(cuid())
-  patientId   String              @map("patient_id")
-  patient     Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  type        ExamType
-  description String
-  requestedAt DateTime            @map("requested_at")
-  priority    ExamPriority        @default(ROUTINE)
-  status      ExamStatus          @default(REQUESTED)
-  resultNote  String?             @map("result_note")
-  resultLink  String?             @map("result_link")
-  scheduledAt DateTime?           @map("scheduled_at")
-  createdById String              @map("created_by_id")
-  createdBy   User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt   DateTime            @default(now()) @map("created_at")
-  updatedAt   DateTime            @updatedAt @map("updated_at")
-  comments    ExamResultComment[]
+model MedicalRecord {
+  id               String         @id @default(cuid())
+  patientId        String         @unique @map("patient_id")
+  patient          Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  admissionReason  String?        @map("admission_reason")
+  allergies        String?
+  essentialHistory String?        @map("essential_history")
+  diagnosis        String?
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  notes            ClinicalNote[]
 
-  @@index([patientId, requestedAt])
-  @@index([status, requestedAt])
-  @@index([scheduledAt])
-  @@map("exam_requests")
+  @@map("medical_records")
 }
 
-model ExamResultComment {
-  id            String      @id @default(cuid())
-  examRequestId String      @map("exam_request_id")
-  examRequest   ExamRequest @relation(fields: [examRequestId], references: [id], onDelete: Cascade)
-  content       String
-  authorId      String      @map("author_id")
-  author        User        @relation(fields: [authorId], references: [id], onDelete: Restrict)
-  createdAt     DateTime    @default(now()) @map("created_at")
+model ClinicalNote {
+  id              String        @id @default(cuid())
+  medicalRecordId String        @map("medical_record_id")
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  content         String
+  authorId        String        @map("author_id")
+  author          User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt       DateTime      @default(now()) @map("created_at")
 
-  @@index([examRequestId, createdAt])
-  @@map("exam_result_comments")
+  @@index([medicalRecordId, createdAt])
+  @@map("clinical_notes")
 }
 
 model PharmacyItem {
@@ -408,6 +400,43 @@ model Reservation {
   @@map("reservations")
 }
 
+model ExamRequest {
+  id          String              @id @default(cuid())
+  patientId   String              @map("patient_id")
+  patient     Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  type        ExamType
+  description String
+  requestedAt DateTime            @map("requested_at")
+  priority    ExamPriority        @default(ROUTINE)
+  status      ExamStatus          @default(REQUESTED)
+  resultNote  String?             @map("result_note")
+  resultLink  String?             @map("result_link")
+  scheduledAt DateTime?           @map("scheduled_at")
+  createdById String              @map("created_by_id")
+  createdBy   User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  comments    ExamResultComment[]
+
+  @@index([patientId, requestedAt])
+  @@index([status, requestedAt])
+  @@index([scheduledAt])
+  @@map("exam_requests")
+}
+
+model ExamResultComment {
+  id            String      @id @default(cuid())
+  examRequestId String      @map("exam_request_id")
+  examRequest   ExamRequest @relation(fields: [examRequestId], references: [id], onDelete: Cascade)
+  content       String
+  authorId      String      @map("author_id")
+  author        User        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([examRequestId, createdAt])
+  @@map("exam_result_comments")
+}
+
 model User {
   id            String                 @id @default(cuid())
   email         String                 @unique
@@ -419,6 +448,7 @@ model User {
   createdAt     DateTime               @default(now()) @map("created_at")
   updatedAt     DateTime               @updatedAt @map("updated_at")
   statusChanges PatientStatusHistory[]
+  examRequests  ExamRequest[]
   adminActions  UserAuditLog[]         @relation("UserAuditActor")
   auditEvents   UserAuditLog[]         @relation("UserAuditTarget")
   bedActions    BedAssignmentHistory[]
@@ -427,8 +457,8 @@ model User {
   icuDischarges    IcuStay[]              @relation("IcuStayDischargedBy")
   icuStayActions   IcuStayHistory[]
   pharmacyMovements PharmacyStockMovement[]
-  examRequests     ExamRequest[]
   examResultComments ExamResultComment[]
+  clinicalNotes     ClinicalNote[]
 
   @@map("users")
 }

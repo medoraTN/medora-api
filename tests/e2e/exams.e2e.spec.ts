@@ -133,7 +133,6 @@ describe("exam request endpoints", () => {
       .send({ content: "À revoir demain" });
     expect(comment.status).toBe(201);
     expect(comment.body.comment).toMatchObject({ content: "À revoir demain" });
-
     const history = await request(app).get(`/api/exams/patient/${patient.id}`)
       .set("Authorization", authorization("SUPERVISOR"));
     expect(history.status).toBe(200);

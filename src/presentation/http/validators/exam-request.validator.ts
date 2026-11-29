@@ -60,4 +60,3 @@ export const addExamResultCommentSchema = z.object({
 export type CreateExamRequestBody = z.infer<typeof createExamRequestSchema>;
 export type UpdateExamRequestBody = z.infer<typeof updateExamRequestSchema>;
 export type MarkExamResultBody = z.infer<typeof markExamResultSchema>;
-
