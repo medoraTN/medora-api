@@ -17,6 +17,7 @@
     "db:migrate:test": "prisma7 migrate deploy --config prisma.test.config.ts",
     "db:seed": "tsx scripts/seed-admin.ts",
     "db:seed:patients": "tsx scripts/seed-patients.ts",
+    "db:seed:demo": "tsx scripts/seed-demo.ts",
     "db:studio": "prisma7 studio"
   },
   "keywords": [],
