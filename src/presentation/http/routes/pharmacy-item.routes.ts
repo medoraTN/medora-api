@@ -10,6 +10,7 @@ export function createPharmacyItemRouter(controller: PharmacyItemController, mov
   const router = Router();
   router.post("/", authenticate, requireRole(...WRITE_ROLES), controller.create);
   router.get("/", authenticate, requireRole(...READ_ROLES), controller.list);
+  router.get("/alerts", authenticate, requireRole(...READ_ROLES), controller.alerts);
   router.post("/movements", authenticate, requireRole(...WRITE_ROLES), movements.create);
   router.get("/movements", authenticate, requireRole(...READ_ROLES), movements.list);
   router.get("/:id/movements", authenticate, requireRole(...READ_ROLES), movements.listForItem);

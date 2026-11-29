@@ -96,4 +96,34 @@ expect(
     expect(insufficient.body.error.code).toBe("INSUFFICIENT_STOCK");
     expect((await request(app).get(`/api/pharmacy/items/${itemId}`).set("Authorization", authorization("ADMIN"))).body.item.quantity).toBe(3);
   });
+
+  it("lists stock alerts sorted by priority and filterable by category/status", async () => {
+    const admin = authorization("ADMIN");
+    await request(app).post("/api/pharmacy/items").set("Authorization", admin).send({ name: "Available", category: "MEDICATION", unit: "box", quantity: 12, alertThreshold: 3 });
+    const low = await request(app).post("/api/pharmacy/items").set("Authorization", admin).send({ name: "Bandages", category: "CONSUMABLE", unit: "pack", quantity: 2, alertThreshold: 5 });
+    const out = await request(app).post("/api/pharmacy/items").set("Authorization", admin).send({ name: "Gloves", category: "CONSUMABLE", unit: "box", quantity: 0, alertThreshold: 4 });
+    expect(low.status).toBe(201);
+    expect(out.status).toBe(201);
+
+    for (const role of USER_ROLES) {
+      expect((await request(app).get("/api/pharmacy/items/alerts").set("Authorization", authorization(role))).status).toBe(200);
+    }
+
+    const alerts = await request(app).get("/api/pharmacy/items/alerts").set("Authorization", authorization("MEDICAL"));
+    expect(alerts.status).toBe(200);
+    expect(alerts.body.items.map((item: PharmacyItem) => item.name)).toEqual(["Gloves", "Bandages"]);
+
+    const byCategory = await request(app).get("/api/pharmacy/items/alerts?category=CONSUMABLE").set("Authorization", admin);
+    expect(byCategory.body.items).toHaveLength(2);
+
+    const byStatus = await request(app).get("/api/pharmacy/items/alerts?stockStatus=OUT_OF_STOCK").set("Authorization", admin);
+    expect(byStatus.body.items.map((item: PharmacyItem) => item.name)).toEqual(["Gloves"]);
+
+    const inStock = await request(app).get("/api/pharmacy/items/alerts?stockStatus=IN_STOCK").set("Authorization", admin);
+    expect(inStock.body.items.map((item: PharmacyItem) => item.name)).toEqual(["Available"]);
+
+    const invalid = await request(app).get("/api/pharmacy/items/alerts?stockStatus=EMPTY").set("Authorization", admin);
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe("VALIDATION_ERROR");
+  });
 });
