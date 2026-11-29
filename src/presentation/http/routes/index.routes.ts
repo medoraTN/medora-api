@@ -48,7 +48,16 @@ import { UpdatePharmacyItemUseCase } from "../../../application/use-cases/update
 import { CreatePharmacyStockMovementUseCase } from "../../../application/use-cases/create-pharmacy-stock-movement.use-case";
 import { ListPharmacyItemMovementsUseCase } from "../../../application/use-cases/list-pharmacy-item-movements.use-case";
 import { ListPharmacyStockMovementsUseCase } from "../../../application/use-cases/list-pharmacy-stock-movements.use-case";
+import { AddExamResultCommentUseCase } from "../../../application/use-cases/add-exam-result-comment.use-case";
+import { CancelExamRequestUseCase } from "../../../application/use-cases/cancel-exam-request.use-case";
+import { CreateExamRequestUseCase } from "../../../application/use-cases/create-exam-request.use-case";
+import { GetExamRequestUseCase } from "../../../application/use-cases/get-exam-request.use-case";
+import { ListExamRequestsUseCase } from "../../../application/use-cases/list-exam-requests.use-case";
+import { ListPatientExamsUseCase } from "../../../application/use-cases/list-patient-exams.use-case";
+import { MarkExamResultUseCase } from "../../../application/use-cases/mark-exam-result.use-case";
+import { UpdateExamRequestUseCase } from "../../../application/use-cases/update-exam-request.use-case";
 import type { BedRepository } from "../../../domain/repositories/bed.repository";
+import type { ExamRequestRepository } from "../../../domain/repositories/exam-request.repository";
 import type { IcuStayRepository } from "../../../domain/repositories/icu-stay.repository";
 import type { PatientRepository } from "../../../domain/repositories/patient.repository";
 import type { ReservationRepository } from "../../../domain/repositories/reservation.repository";
@@ -63,6 +72,7 @@ import type {
 } from "../../../domain/repositories/user.repository";
 import { AuthController } from "../controllers/auth.controller";
 import { BedController } from "../controllers/bed.controller";
+import { ExamRequestController } from "../controllers/exam-request.controller";
 import { IcuController } from "../controllers/icu.controller";
 import { PatientController } from "../controllers/patient.controller";
 import { ReservationController } from "../controllers/reservation.controller";
@@ -75,6 +85,7 @@ import { PharmacyStockMovementController } from "../controllers/pharmacy-stock-m
 import { authenticate } from "../middlewares/auth.middleware";
 import { createAuthRouter } from "./auth.routes";
 import { createBedRouter } from "./bed.routes";
+import { createExamRequestRouter } from "./exam-request.routes";
 import { createIcuRouter } from "./icu.routes";
 import { createPatientRouter } from "./patient.routes";
 import { createReservationRouter } from "./reservation.routes";
@@ -96,6 +107,7 @@ export interface ApiDependencies {
   icuStays?: IcuStayRepository;
   pharmacyItems?: PharmacyItemRepository;
   pharmacyMovements?: PharmacyStockMovementRepository;
+  examRequests?: ExamRequestRepository;
   passwordHasher: PasswordHasher;
   tokens: TokenService;
 }
@@ -112,6 +124,7 @@ export function createApiRouter({
   icuStays,
   pharmacyItems,
   pharmacyMovements,
+  examRequests,
   passwordHasher,
   tokens,
 }: ApiDependencies): Router {
@@ -226,6 +239,19 @@ export function createApiRouter({
       new ListPharmacyItemMovementsUseCase(pharmacyMovements, pharmacyItems),
     );
     router.use("/pharmacy/items", createPharmacyItemRouter(pharmacyController, movementController, requireAuthentication));
+  }
+  if (examRequests) {
+    const examRequestController = new ExamRequestController(
+      new CreateExamRequestUseCase(examRequests, patients),
+      new ListExamRequestsUseCase(examRequests),
+      new ListPatientExamsUseCase(examRequests, patients),
+      new GetExamRequestUseCase(examRequests),
+      new UpdateExamRequestUseCase(examRequests),
+      new CancelExamRequestUseCase(examRequests),
+      new MarkExamResultUseCase(examRequests),
+      new AddExamResultCommentUseCase(examRequests),
+    );
+    router.use("/exams", createExamRequestRouter(examRequestController, requireAuthentication));
   }
   return router;
 }

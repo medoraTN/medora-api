@@ -126,6 +126,29 @@ enum PharmacyMovementReason {
   CORRECTION
 }
 
+enum ExamType {
+  BIOLOGY
+  RADIOLOGY
+  ULTRASOUND
+  CT
+  MRI
+  OTHER
+}
+
+enum ExamPriority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
+enum ExamStatus {
+  REQUESTED
+  SCHEDULED
+  IN_PROGRESS
+  RESULT_AVAILABLE
+  CANCELLED
+}
+
 model Patient {
   id            String                 @id @default(cuid())
   recordNumber  String                 @unique @map("record_number")
@@ -147,10 +170,48 @@ model Patient {
   bedHistory    BedAssignmentHistory[]
   interventions SurgicalIntervention[]
   icuStays      IcuStay[]
+  examRequests  ExamRequest[]
 
   @@index([lastName, firstName])
   @@index([status])
   @@map("patients")
+}
+
+model ExamRequest {
+  id          String              @id @default(cuid())
+  patientId   String              @map("patient_id")
+  patient     Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  type        ExamType
+  description String
+  requestedAt DateTime            @map("requested_at")
+  priority    ExamPriority        @default(ROUTINE)
+  status      ExamStatus          @default(REQUESTED)
+  resultNote  String?             @map("result_note")
+  resultLink  String?             @map("result_link")
+  scheduledAt DateTime?           @map("scheduled_at")
+  createdById String              @map("created_by_id")
+  createdBy   User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  comments    ExamResultComment[]
+
+  @@index([patientId, requestedAt])
+  @@index([status, requestedAt])
+  @@index([scheduledAt])
+  @@map("exam_requests")
+}
+
+model ExamResultComment {
+  id            String      @id @default(cuid())
+  examRequestId String      @map("exam_request_id")
+  examRequest   ExamRequest @relation(fields: [examRequestId], references: [id], onDelete: Cascade)
+  content       String
+  authorId      String      @map("author_id")
+  author        User        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([examRequestId, createdAt])
+  @@map("exam_result_comments")
 }
 
 model PharmacyItem {
@@ -366,6 +427,8 @@ model User {
   icuDischarges    IcuStay[]              @relation("IcuStayDischargedBy")
   icuStayActions   IcuStayHistory[]
   pharmacyMovements PharmacyStockMovement[]
+  examRequests     ExamRequest[]
+  examResultComments ExamResultComment[]
 
   @@map("users")
 }

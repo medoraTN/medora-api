@@ -29,6 +29,8 @@ MED-25 stock movements mount with `pharmacyItems` and `pharmacyMovements`. Only 
 
 MED-26 stock alerts expose `GET /api/pharmacy/items/alerts` for all four read roles. Default response is active items in `LOW_STOCK` or `OUT_OF_STOCK`, sorted rupture first then stock bas then name. Optional filters are `category` and `stockStatus` (`IN_STOCK`/`LOW_STOCK`/`OUT_OF_STOCK`). Stock level stays derived from quantity and alert threshold; do not persist it or add email/SMS notifications.
 
+Exam request routes (`/api/exams`) mount when `ApiDependencies.examRequests` is supplied (MED-28/MED-29). `ADMIN`/`ADMIN_STAFF`/`MEDICAL` may create/update/cancel/mark results; all four roles may read. Results are note/link only (no PACS/LIS/RIS). `GET /api/exams/:id` returns the exam with chronological result comments. `POST /api/exams/:id/comments` allows `ADMIN`/`MEDICAL`/`SUPERVISOR` to comment. Filters: `bucket=today|pending|available`, `date`, `status`, `patientId`, `type`, `priority`. Invalid status transitions return `409 INVALID_EXAM_TRANSITION`.
+
 ## Development and Validation
 
 - `npm run dev` starts the API in watch mode; `npm run build` compiles `src/`; `npm start` runs `dist/main.js`.
