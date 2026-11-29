@@ -1,8 +1,10 @@
 import type { TrackingItem, TrackingService } from "../../domain/entities/tracking-item.entity";
-import { isActiveOrInterventionStatus } from "../../domain/entities/or-intervention.entity";
 import type { BedRepository } from "../../domain/repositories/bed.repository";
 import type { IcuStayRepository } from "../../domain/repositories/icu-stay.repository";
-import type { OrInterventionRepository } from "../../domain/repositories/or-intervention.repository";
+import type { InterventionRepository } from "../../domain/repositories/intervention.repository";
+import type { OperatingRoomRepository } from "../../domain/repositories/operating-room.repository";
+
+const ACTIVE_OR_STATUSES = new Set(["PLANNED", "IN_PROGRESS"]);
 
 export interface ListTrackingQuery {
   service?: TrackingService;
@@ -13,7 +15,8 @@ export interface ListTrackingQuery {
 export class ListTrackingUseCase {
   constructor(
     private readonly icuStays: IcuStayRepository,
-    private readonly interventions: OrInterventionRepository,
+    private readonly interventions: InterventionRepository,
+    private readonly operatingRooms: OperatingRoomRepository,
     private readonly beds: BedRepository,
   ) {}
 
@@ -41,16 +44,18 @@ export class ListTrackingUseCase {
     }
 
     if (includeOr) {
-      const interventions = await this.interventions.list({ date, activeOnly: true });
+      const rooms = await this.operatingRooms.list();
+      const roomNames = new Map(rooms.map((room) => [room.id, room.name]));
+      const interventions = await this.interventions.list({ date });
       for (const intervention of interventions) {
-        if (!isActiveOrInterventionStatus(intervention.status)) continue;
+        if (!ACTIVE_OR_STATUSES.has(intervention.status)) continue;
         items.push({
           id: intervention.id,
           kind: "OR",
           patientId: intervention.patientId,
-          location: intervention.roomName,
+          location: roomNames.get(intervention.operatingRoomId) ?? intervention.operatingRoomId,
           status: intervention.status,
-          lastComment: intervention.internalNotes,
+          lastComment: intervention.surgeon,
           occurredAt: intervention.scheduledAt,
         });
       }

@@ -15,14 +15,12 @@ import { AdmitIcuStayUseCase } from "../../../application/use-cases/admit-icu-st
 import { AssignBedUseCase } from "../../../application/use-cases/assign-bed.use-case";
 import { CreateBedUseCase } from "../../../application/use-cases/create-bed.use-case";
 import { CreateUnitUseCase } from "../../../application/use-cases/create-unit.use-case";
-import { CreateOrInterventionUseCase } from "../../../application/use-cases/create-or-intervention.use-case";
 import { CreateUserUseCase } from "../../../application/use-cases/create-user.use-case";
 import { DischargeIcuStayUseCase } from "../../../application/use-cases/discharge-icu-stay.use-case";
 import { ListBedHistoryUseCase } from "../../../application/use-cases/list-bed-history.use-case";
 import { ListBedsUseCase } from "../../../application/use-cases/list-beds.use-case";
 import { ListIcuStayHistoryUseCase } from "../../../application/use-cases/list-icu-stay-history.use-case";
 import { ListIcuStaysUseCase } from "../../../application/use-cases/list-icu-stays.use-case";
-import { ListOrInterventionsUseCase } from "../../../application/use-cases/list-or-interventions.use-case";
 import { ListTrackingUseCase } from "../../../application/use-cases/list-tracking.use-case";
 import { ListUnitsUseCase } from "../../../application/use-cases/list-units.use-case";
 import { ListUsersUseCase } from "../../../application/use-cases/list-users.use-case";
@@ -53,7 +51,6 @@ import { ListPharmacyItemMovementsUseCase } from "../../../application/use-cases
 import { ListPharmacyStockMovementsUseCase } from "../../../application/use-cases/list-pharmacy-stock-movements.use-case";
 import type { BedRepository } from "../../../domain/repositories/bed.repository";
 import type { IcuStayRepository } from "../../../domain/repositories/icu-stay.repository";
-import type { OrInterventionRepository } from "../../../domain/repositories/or-intervention.repository";
 import type { PatientRepository } from "../../../domain/repositories/patient.repository";
 import type { ReservationRepository } from "../../../domain/repositories/reservation.repository";
 import type { UnitRepository } from "../../../domain/repositories/unit.repository";
@@ -68,7 +65,6 @@ import type {
 import { AuthController } from "../controllers/auth.controller";
 import { BedController } from "../controllers/bed.controller";
 import { IcuController } from "../controllers/icu.controller";
-import { OrInterventionController } from "../controllers/or-intervention.controller";
 import { PatientController } from "../controllers/patient.controller";
 import { ReservationController } from "../controllers/reservation.controller";
 import { TrackingController } from "../controllers/tracking.controller";
@@ -82,7 +78,6 @@ import { authenticate } from "../middlewares/auth.middleware";
 import { createAuthRouter } from "./auth.routes";
 import { createBedRouter } from "./bed.routes";
 import { createIcuRouter } from "./icu.routes";
-import { createOrInterventionRouter } from "./or-intervention.routes";
 import { createPatientRouter } from "./patient.routes";
 import { createReservationRouter } from "./reservation.routes";
 import { createTrackingRouter } from "./tracking.routes";
@@ -102,7 +97,6 @@ export interface ApiDependencies {
   operatingRooms?: OperatingRoomRepository;
   interventions?: InterventionRepository;
   icuStays?: IcuStayRepository;
-  orInterventions?: OrInterventionRepository;
   pharmacyItems?: PharmacyItemRepository;
   pharmacyMovements?: PharmacyStockMovementRepository;
   passwordHasher: PasswordHasher;
@@ -119,7 +113,6 @@ export function createApiRouter({
   operatingRooms,
   interventions,
   icuStays,
-  orInterventions,
   pharmacyItems,
   pharmacyMovements,
   passwordHasher,
@@ -198,19 +191,6 @@ export function createApiRouter({
       );
       router.use("/icu", createIcuRouter(icuController, requireAuthentication));
     }
-    if (orInterventions) {
-      const orController = new OrInterventionController(
-        new CreateOrInterventionUseCase(orInterventions, patients),
-        new ListOrInterventionsUseCase(orInterventions),
-      );
-      router.use("/or/interventions", createOrInterventionRouter(orController, requireAuthentication));
-      if (icuStays) {
-        const trackingController = new TrackingController(
-          new ListTrackingUseCase(icuStays, orInterventions, beds),
-        );
-        router.use("/tracking", createTrackingRouter(trackingController, requireAuthentication));
-      }
-    }
   }
   if (operatingRooms && interventions) {
     const roomController = new OperatingRoomController(
@@ -233,6 +213,12 @@ export function createApiRouter({
       "/interventions",
       createInterventionRouter(interventionController, requireAuthentication),
     );
+    if (units && beds && icuStays) {
+      const trackingController = new TrackingController(
+        new ListTrackingUseCase(icuStays, interventions, operatingRooms, beds),
+      );
+      router.use("/tracking", createTrackingRouter(trackingController, requireAuthentication));
+    }
   }
   if (pharmacyItems && pharmacyMovements) {
     const pharmacyController = new PharmacyItemController(
