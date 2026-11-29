@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../../src/infrastructure/database/prisma/client";
 import { PrismaBedRepository } from "../../../src/infrastructure/database/repositories/prisma-bed.repository";
+import { PrismaIcuStayRepository } from "../../../src/infrastructure/database/repositories/prisma-icu-stay.repository";
 import { PrismaPatientRepository } from "../../../src/infrastructure/database/repositories/prisma-patient.repository";
 import { PrismaReservationRepository } from "../../../src/infrastructure/database/repositories/prisma-reservation.repository";
 import { PrismaUnitRepository } from "../../../src/infrastructure/database/repositories/prisma-unit.repository";
@@ -15,6 +16,7 @@ const units = new PrismaUnitRepository(prisma);
 const beds = new PrismaBedRepository(prisma);
 const operatingRooms = new PrismaOperatingRoomRepository(prisma);
 const interventions = new PrismaInterventionRepository(prisma);
+const icuStays = new PrismaIcuStayRepository(prisma);
 const patientIds: string[] = [];
 const userIds: string[] = [];
 const reservationIds: string[] = [];
@@ -22,6 +24,7 @@ const unitIds: string[] = [];
 const bedIds: string[] = [];
 const operatingRoomIds: string[] = [];
 const interventionIds: string[] = [];
+const icuStayIds: string[] = [];
 
 function newPatient() {
   const id = randomUUID();
@@ -88,6 +91,8 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     await prisma.operatingRoom.deleteMany({
       where: { id: { in: operatingRoomIds } },
     });
+    await prisma.icuStayHistory.deleteMany({ where: { stayId: { in: icuStayIds } } });
+    await prisma.icuStay.deleteMany({ where: { id: { in: icuStayIds } } });
     await prisma.bedAssignmentHistory.deleteMany({
       where: {
         OR: [
@@ -490,5 +495,48 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     );
     interventionIds.push(afterCompletion.id);
     expect(afterCompletion.status).toBe("PLANNED");
+  });
+
+  it("persists ICU stays, condition changes and discharge history", async () => {
+    const actor = await createUser();
+    const patient = await createPatient();
+    const unit = await units.create({ name: `ICU-${randomUUID().slice(0, 8)}`, kind: "ICU" });
+    unitIds.push(unit.id);
+    const bed = await beds.create({
+      unitId: unit.id,
+      code: "ICU-01",
+      type: "MONITORING",
+      status: "FREE",
+      currentPatientId: null,
+    });
+    bedIds.push(bed.id);
+    await beds.assignPatient(bed.id, patient.id, actor.id);
+
+    const stay = await icuStays.admit({
+      patientId: patient.id,
+      bedId: bed.id,
+      condition: "WATCH",
+      internalNotes: "Admission",
+      actorUserId: actor.id,
+    });
+    icuStayIds.push(stay.id);
+
+    await expect(icuStays.updateCondition(stay.id, "CRITICAL", actor.id)).resolves.toMatchObject({
+      condition: "CRITICAL",
+    });
+    await expect(icuStays.updateNotes(stay.id, "Notes ICU", actor.id)).resolves.toMatchObject({
+      internalNotes: "Notes ICU",
+    });
+    await expect(icuStays.discharge(stay.id, actor.id)).resolves.toMatchObject({
+      dischargedById: actor.id,
+    });
+    await expect(icuStays.list({ activeOnly: true })).resolves.not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: stay.id })]),
+    );
+
+    const history = await icuStays.listHistory(stay.id);
+    expect(history.map((entry) => entry.event)).toEqual(
+      expect.arrayContaining(["ADMITTED", "CONDITION_CHANGED", "NOTES_UPDATED", "DISCHARGED"]),
+    );
   });
 });
