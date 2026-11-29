@@ -1,8 +1,13 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { NotFoundError } from "../../../domain/errors/not-found-error";
-import type { ExamRequest } from "../../../domain/entities/exam-request.entity";
+import type {
+  ExamRequest,
+  ExamRequestDetail,
+  ExamResultComment,
+} from "../../../domain/entities/exam-request.entity";
 import type {
   CreateExamRequestRecord,
+  CreateExamResultCommentRecord,
   ExamRequestListQuery,
   ExamRequestRepository,
   UpdateExamRequestRecord,
@@ -15,6 +20,28 @@ function utcDayRange(date: string): { gte: Date; lt: Date } {
 
 function todayUtcDate(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+const commentInclude = {
+  author: { select: { id: true, firstName: true, lastName: true } },
+} as const;
+
+function mapComment(comment: {
+  id: string;
+  examRequestId: string;
+  content: string;
+  authorId: string;
+  createdAt: Date;
+  author: { id: string; firstName: string; lastName: string };
+}): ExamResultComment {
+  return {
+    id: comment.id,
+    examRequestId: comment.examRequestId,
+    content: comment.content,
+    authorId: comment.authorId,
+    author: comment.author,
+    createdAt: comment.createdAt,
+  };
 }
 
 export class PrismaExamRequestRepository implements ExamRequestRepository {
@@ -33,6 +60,18 @@ export class PrismaExamRequestRepository implements ExamRequestRepository {
 
   findById(id: string): Promise<ExamRequest | null> {
     return this.prisma.examRequest.findUnique({ where: { id } });
+  }
+
+  async findDetailById(id: string): Promise<ExamRequestDetail | null> {
+    const exam = await this.prisma.examRequest.findUnique({
+      where: { id },
+      include: {
+        comments: { include: commentInclude, orderBy: { createdAt: "asc" } },
+      },
+    });
+    if (!exam) return null;
+    const { comments, ...rest } = exam;
+    return { ...rest, comments: comments.map(mapComment) };
   }
 
   listByPatient(patientId: string): Promise<ExamRequest[]> {
@@ -83,6 +122,21 @@ export class PrismaExamRequestRepository implements ExamRequestRepository {
       return await this.prisma.examRequest.update({ where: { id }, data });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+        throw new NotFoundError("Demande d’examen");
+      }
+      throw error;
+    }
+  }
+
+  async addComment(input: CreateExamResultCommentRecord): Promise<ExamResultComment> {
+    try {
+      const created = await this.prisma.examResultComment.create({
+        data: input,
+        include: commentInclude,
+      });
+      return mapComment(created);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
         throw new NotFoundError("Demande d’examen");
       }
       throw error;

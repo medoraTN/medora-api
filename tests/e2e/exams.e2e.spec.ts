@@ -98,9 +98,14 @@ describe("exam request endpoints", () => {
     expect(invalid.body.error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("lists exams by bucket and patient history", async () => {
+  it("lists exams by bucket, opens detail, and accepts result comments", async () => {
     const { response: created, patient } = await createExam();
     const id = created.body.examRequest.id as string;
+    examRequests.registerAuthor({
+      id: accounts.MEDICAL.id,
+      firstName: "Test",
+      lastName: "MEDICAL",
+    });
 
     await request(app).post(`/api/exams/${id}/result`)
       .set("Authorization", authorization("MEDICAL"))
@@ -113,6 +118,21 @@ describe("exam request endpoints", () => {
     expect(available.status).toBe(200);
     expect(available.body.items).toEqual([expect.objectContaining({ id })]);
 
+    const detail = await request(app).get(`/api/exams/${id}`)
+      .set("Authorization", authorization("SUPERVISOR"));
+    expect(detail.status).toBe(200);
+    expect(detail.body.examRequest).toMatchObject({
+      id,
+      status: "RESULT_AVAILABLE",
+      resultNote: "Résultat normal",
+      comments: [],
+    });
+
+    const comment = await request(app).post(`/api/exams/${id}/comments`)
+      .set("Authorization", authorization("MEDICAL"))
+      .send({ content: "À revoir demain" });
+    expect(comment.status).toBe(201);
+    expect(comment.body.comment).toMatchObject({ content: "À revoir demain" });
     const history = await request(app).get(`/api/exams/patient/${patient.id}`)
       .set("Authorization", authorization("SUPERVISOR"));
     expect(history.status).toBe(200);

@@ -32,6 +32,8 @@ MED-27 simplified medical records mount at `/api/patients/:patientId/medical-rec
 
 Exam request routes (`/api/exams`) are mounted only when `ApiDependencies.examRequests` is supplied. `ADMIN`, `ADMIN_STAFF`, and `MEDICAL` may create/update/cancel/mark results; all four roles may read. Keep types (`BIOLOGY`, `RADIOLOGY`, `ULTRASOUND`, `CT`, `MRI`, `OTHER`), priorities (`ROUTINE`, `URGENT`, `STAT`), and status transitions in `src/domain/value-objects/exam-status.vo.ts`. Results are a note and/or link only (no PACS/LIS/RIS). `GET /api/exams` supports `bucket=today|pending|available` plus `date`/`status`/`patientId`/`type`/`priority`. `GET /api/exams/patient/:patientId` returns patient history (`404` if the patient is missing). `POST /api/exams/:id/result` marks `RESULT_AVAILABLE`. `DELETE` soft-cancels. Invalid transitions return `409 INVALID_EXAM_TRANSITION`.
 
+Exam request routes (`/api/exams`) mount when `ApiDependencies.examRequests` is supplied (MED-28/MED-29). `ADMIN`/`ADMIN_STAFF`/`MEDICAL` may create/update/cancel/mark results; all four roles may read. Results are note/link only (no PACS/LIS/RIS). `GET /api/exams/:id` returns the exam with chronological result comments. `POST /api/exams/:id/comments` allows `ADMIN`/`MEDICAL`/`SUPERVISOR` to comment. Filters: `bucket=today|pending|available`, `date`, `status`, `patientId`, `type`, `priority`. Invalid status transitions return `409 INVALID_EXAM_TRANSITION`.
+
 ## Development and Validation
 
 - `npm run dev` starts the API in watch mode; `npm run build` compiles `src/`; `npm start` runs `dist/main.js`.

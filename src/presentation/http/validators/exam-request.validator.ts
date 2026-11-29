@@ -53,6 +53,10 @@ export const markExamResultSchema = z.object({
   resultLink: z.string().trim().url().max(2000).nullable().optional(),
 }).strict();
 
+export const addExamResultCommentSchema = z.object({
+  content: z.string().trim().min(1, "Le commentaire ne peut pas être vide.").max(5000),
+}).strict();
+
 export type CreateExamRequestBody = z.infer<typeof createExamRequestSchema>;
 export type UpdateExamRequestBody = z.infer<typeof updateExamRequestSchema>;
 export type MarkExamResultBody = z.infer<typeof markExamResultSchema>;

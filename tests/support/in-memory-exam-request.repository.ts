@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { ExamRequest } from "../../src/domain/entities/exam-request.entity";
+import type {
+  ExamRequest,
+  ExamRequestDetail,
+  ExamResultComment,
+} from "../../src/domain/entities/exam-request.entity";
 import { NotFoundError } from "../../src/domain/errors/not-found-error";
 import type {
   CreateExamRequestRecord,
+  CreateExamResultCommentRecord,
   ExamRequestListQuery,
   ExamRequestRepository,
   UpdateExamRequestRecord,
@@ -21,16 +26,29 @@ function fallsOnDay(value: Date | null, start: number, end: number): boolean {
 
 export class InMemoryExamRequestRepository implements ExamRequestRepository {
   private readonly records = new Map<string, ExamRequest>();
+  private readonly comments = new Map<string, ExamResultComment[]>();
+  private authors = new Map<string, { id: string; firstName: string; lastName: string }>();
+
+  registerAuthor(author: { id: string; firstName: string; lastName: string }): void {
+    this.authors.set(author.id, author);
+  }
 
   async create(input: CreateExamRequestRecord): Promise<ExamRequest> {
     const now = new Date();
     const exam: ExamRequest = { ...input, id: randomUUID(), createdAt: now, updatedAt: now };
     this.records.set(exam.id, exam);
+    this.comments.set(exam.id, []);
     return exam;
   }
 
   async findById(id: string): Promise<ExamRequest | null> {
     return this.records.get(id) ?? null;
+  }
+
+  async findDetailById(id: string): Promise<ExamRequestDetail | null> {
+    const exam = this.records.get(id);
+    if (!exam) return null;
+    return { ...exam, comments: [...(this.comments.get(id) ?? [])] };
   }
 
   async listByPatient(patientId: string): Promise<ExamRequest[]> {
@@ -72,5 +90,26 @@ export class InMemoryExamRequestRepository implements ExamRequestRepository {
     const updated = { ...current, ...data, updatedAt: new Date() };
     this.records.set(id, updated);
     return updated;
+  }
+
+  async addComment(input: CreateExamResultCommentRecord): Promise<ExamResultComment> {
+    if (!this.records.has(input.examRequestId)) throw new NotFoundError("Demande d’examen");
+    const author = this.authors.get(input.authorId) ?? {
+      id: input.authorId,
+      firstName: "Auteur",
+      lastName: "Inconnu",
+    };
+    const comment: ExamResultComment = {
+      id: randomUUID(),
+      examRequestId: input.examRequestId,
+      content: input.content,
+      authorId: input.authorId,
+      author,
+      createdAt: new Date(),
+    };
+    const list = this.comments.get(input.examRequestId) ?? [];
+    list.push(comment);
+    this.comments.set(input.examRequestId, list);
+    return comment;
   }
 }
