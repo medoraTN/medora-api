@@ -67,15 +67,17 @@ export class ExamRequestController {
   };
 
   cancel = async (req: Request, res: Response): Promise<void> => {
+    if (!req.auth) throw new UnauthenticatedError();
     const { id } = examRequestIdParamsSchema.parse(req.params);
-    const examRequest = await this.cancelExamRequest.execute(id);
+    const examRequest = await this.cancelExamRequest.execute(id, req.auth.userId);
     res.status(200).json({ examRequest });
   };
 
   markResult = async (req: Request, res: Response): Promise<void> => {
+    if (!req.auth) throw new UnauthenticatedError();
     const { id } = examRequestIdParamsSchema.parse(req.params);
     const body = markExamResultSchema.parse(req.body ?? {});
-    const examRequest = await this.markExamResult.execute(id, body);
+    const examRequest = await this.markExamResult.execute(id, body, req.auth.userId);
     res.status(200).json({ examRequest });
   };
 
