@@ -25,17 +25,32 @@ import { SetUserActiveUseCase } from "../../../application/use-cases/set-user-ac
 import { TransferBedUseCase } from "../../../application/use-cases/transfer-bed.use-case";
 import { UpdateBedStatusUseCase } from "../../../application/use-cases/update-bed-status.use-case";
 import { UpdateUserRoleUseCase } from "../../../application/use-cases/update-user-role.use-case";
+import { CreateOperatingRoomUseCase } from "../../../application/use-cases/create-operating-room.use-case";
+import { ListOperatingRoomsUseCase } from "../../../application/use-cases/list-operating-rooms.use-case";
+import { UpdateOperatingRoomStatusUseCase } from "../../../application/use-cases/update-operating-room-status.use-case";
+import { CreateInterventionUseCase } from "../../../application/use-cases/create-intervention.use-case";
+import { ListInterventionsUseCase } from "../../../application/use-cases/list-interventions.use-case";
+import { UpdateInterventionUseCase } from "../../../application/use-cases/update-intervention.use-case";
+import { CancelInterventionUseCase } from "../../../application/use-cases/cancel-intervention.use-case";
+import { ListInterventionHistoryUseCase } from "../../../application/use-cases/list-intervention-history.use-case";
 import type { BedRepository } from "../../../domain/repositories/bed.repository";
 import type { PatientRepository } from "../../../domain/repositories/patient.repository";
 import type { ReservationRepository } from "../../../domain/repositories/reservation.repository";
 import type { UnitRepository } from "../../../domain/repositories/unit.repository";
-import type { UserManagementRepository, UserRepository } from "../../../domain/repositories/user.repository";
+import type { OperatingRoomRepository } from "../../../domain/repositories/operating-room.repository";
+import type { InterventionRepository } from "../../../domain/repositories/intervention.repository";
+import type {
+  UserManagementRepository,
+  UserRepository,
+} from "../../../domain/repositories/user.repository";
 import { AuthController } from "../controllers/auth.controller";
 import { BedController } from "../controllers/bed.controller";
 import { PatientController } from "../controllers/patient.controller";
 import { ReservationController } from "../controllers/reservation.controller";
 import { UnitController } from "../controllers/unit.controller";
 import { UserController } from "../controllers/user.controller";
+import { OperatingRoomController } from "../controllers/operating-room.controller";
+import { InterventionController } from "../controllers/intervention.controller";
 import { authenticate } from "../middlewares/auth.middleware";
 import { createAuthRouter } from "./auth.routes";
 import { createBedRouter } from "./bed.routes";
@@ -43,6 +58,8 @@ import { createPatientRouter } from "./patient.routes";
 import { createReservationRouter } from "./reservation.routes";
 import { createUnitRouter } from "./unit.routes";
 import { createUserRouter } from "./user.routes";
+import { createOperatingRoomRouter } from "./operating-room.routes";
+import { createInterventionRouter } from "./intervention.routes";
 
 export interface ApiDependencies {
   users: UserRepository;
@@ -51,6 +68,8 @@ export interface ApiDependencies {
   reservations?: ReservationRepository;
   units?: UnitRepository;
   beds?: BedRepository;
+  operatingRooms?: OperatingRoomRepository;
+  interventions?: InterventionRepository;
   passwordHasher: PasswordHasher;
   tokens: TokenService;
 }
@@ -62,6 +81,8 @@ export function createApiRouter({
   reservations,
   units,
   beds,
+  operatingRooms,
+  interventions,
   passwordHasher,
   tokens,
 }: ApiDependencies): Router {
@@ -81,7 +102,10 @@ export function createApiRouter({
       new SetUserActiveUseCase(userManagement),
       new ResetUserPasswordUseCase(userManagement, passwordHasher),
     );
-    router.use("/users", createUserRouter(userController, requireAuthentication));
+    router.use(
+      "/users",
+      createUserRouter(userController, requireAuthentication),
+    );
   }
   const patientController = new PatientController(
     new CreatePatientUseCase(patients),
@@ -89,7 +113,10 @@ export function createApiRouter({
     new GetPatientUseCase(patients),
     new UpdatePatientStatusUseCase(patients),
   );
-  router.use("/patients", createPatientRouter(patientController, requireAuthentication));
+  router.use(
+    "/patients",
+    createPatientRouter(patientController, requireAuthentication),
+  );
   if (reservations) {
     const reservationController = new ReservationController(
       new CreateReservationUseCase(reservations, patients),
@@ -97,10 +124,16 @@ export function createApiRouter({
       new UpdateReservationUseCase(reservations),
       new CancelReservationUseCase(reservations),
     );
-    router.use("/reservations", createReservationRouter(reservationController, requireAuthentication));
+    router.use(
+      "/reservations",
+      createReservationRouter(reservationController, requireAuthentication),
+    );
   }
   if (units && beds) {
-    const unitController = new UnitController(new CreateUnitUseCase(units), new ListUnitsUseCase(units));
+    const unitController = new UnitController(
+      new CreateUnitUseCase(units),
+      new ListUnitsUseCase(units),
+    );
     const bedController = new BedController(
       new CreateBedUseCase(beds, units),
       new ListBedsUseCase(beds),
@@ -110,8 +143,33 @@ export function createApiRouter({
       new UpdateBedStatusUseCase(beds),
       new ListBedHistoryUseCase(beds),
     );
-    router.use("/units", createUnitRouter(unitController, requireAuthentication));
+    router.use(
+      "/units",
+      createUnitRouter(unitController, requireAuthentication),
+    );
     router.use("/beds", createBedRouter(bedController, requireAuthentication));
+  }
+  if (operatingRooms && interventions) {
+    const roomController = new OperatingRoomController(
+      new CreateOperatingRoomUseCase(operatingRooms),
+      new ListOperatingRoomsUseCase(operatingRooms),
+      new UpdateOperatingRoomStatusUseCase(operatingRooms),
+    );
+    const interventionController = new InterventionController(
+      new CreateInterventionUseCase(interventions, patients),
+      new ListInterventionsUseCase(interventions),
+      new UpdateInterventionUseCase(interventions, patients),
+      new CancelInterventionUseCase(interventions),
+      new ListInterventionHistoryUseCase(interventions),
+    );
+    router.use(
+      "/operating-rooms",
+      createOperatingRoomRouter(roomController, requireAuthentication),
+    );
+    router.use(
+      "/interventions",
+      createInterventionRouter(interventionController, requireAuthentication),
+    );
   }
   return router;
 }
