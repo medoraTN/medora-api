@@ -18,10 +18,28 @@ enum PatientStatus {
 }
 
 enum ReservationStatus {
-  CONFIRMED
   PENDING
-  CANCELLED
+  CONFIRMED
+  IN_PROGRESS
   COMPLETED
+  CANCELLED
+  POSTPONED
+}
+
+enum ReservationServiceType {
+  CONSULTATION
+  EXAM
+  LAB
+  IMAGING
+  OR
+}
+
+enum ReservationHistoryAction {
+  CREATED
+  UPDATED
+  RESCHEDULED
+  STATUS_CHANGED
+  CANCELLED
 }
 
 enum UserRole {
@@ -262,6 +280,7 @@ model OperatingRoom {
   createdAt      DateTime                @default(now()) @map("created_at")
   updatedAt      DateTime                @updatedAt @map("updated_at")
   interventions  SurgicalIntervention[]
+  reservations   Reservation[]
 
   @@index([status])
   @@map("operating_rooms")
@@ -383,21 +402,43 @@ model BedAssignmentHistory {
 }
 
 model Reservation {
-  id              String            @id @default(cuid())
-  patientId       String            @map("patient_id")
-  patient         Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  service         String
-  practitioner    String?
-  examination     String?
-  scheduledAt     DateTime          @map("scheduled_at")
-  durationMinutes Int               @map("duration_minutes")
-  status          ReservationStatus @default(PENDING)
-  createdAt       DateTime          @default(now()) @map("created_at")
-  updatedAt       DateTime          @updatedAt @map("updated_at")
+  id                  String                 @id @default(cuid())
+  patientId           String                 @map("patient_id")
+  patient             Patient                @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  serviceType         ReservationServiceType @map("service_type")
+  service             String
+  practitioner        String?
+  examination         String?
+  roomId              String?                @map("room_id")
+  room                OperatingRoom?         @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  scheduledAt         DateTime               @map("scheduled_at")
+  durationMinutes     Int                    @map("duration_minutes")
+  status              ReservationStatus      @default(PENDING)
+  cancelReason        String?                @map("cancel_reason")
+  previousScheduledAt DateTime?              @map("previous_scheduled_at")
+  createdAt           DateTime               @default(now()) @map("created_at")
+  updatedAt           DateTime               @updatedAt @map("updated_at")
+  history             ReservationHistory[]
 
   @@index([patientId])
   @@index([scheduledAt, status])
+  @@index([serviceType, scheduledAt])
+  @@index([roomId, scheduledAt])
   @@map("reservations")
+}
+
+model ReservationHistory {
+  id            String                    @id @default(cuid())
+  reservationId String                    @map("reservation_id")
+  reservation   Reservation               @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  action        ReservationHistoryAction
+  snapshot      Json
+  actorUserId   String                    @map("actor_user_id")
+  actor         User                      @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  createdAt     DateTime                  @default(now()) @map("created_at")
+
+  @@index([reservationId, createdAt])
+  @@map("reservation_history")
 }
 
 model ExamRequest {
@@ -459,6 +500,7 @@ model User {
   pharmacyMovements PharmacyStockMovement[]
   examResultComments ExamResultComment[]
   clinicalNotes     ClinicalNote[]
+  reservationActions ReservationHistory[]
 
   @@map("users")
 }
