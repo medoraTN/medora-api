@@ -6,6 +6,7 @@ import { LoginUseCase } from "../../../application/use-cases/login.use-case";
 import { CreatePatientUseCase } from "../../../application/use-cases/create-patient.use-case";
 import { GetPatientUseCase } from "../../../application/use-cases/get-patient.use-case";
 import { ListPatientsUseCase } from "../../../application/use-cases/list-patients.use-case";
+import { PatientCareSyncService } from "../../../application/services/patient-care-sync.service";
 import { UpdatePatientStatusUseCase } from "../../../application/use-cases/update-patient-status.use-case";
 import { CreateReservationUseCase } from "../../../application/use-cases/create-reservation.use-case";
 import { CancelReservationUseCase } from "../../../application/use-cases/cancel-reservation.use-case";
@@ -142,6 +143,7 @@ export function createApiRouter({
 }: ApiDependencies): Router {
   const router = Router();
   const requireAuthentication = authenticate(tokens, users);
+  const careSync = new PatientCareSyncService(patients, beds, examRequests, reservations, icuStays);
   const authController = new AuthController(
     new LoginUseCase(users, passwordHasher, tokens),
     new GetCurrentUserUseCase(users),
@@ -165,7 +167,7 @@ export function createApiRouter({
     new CreatePatientUseCase(patients),
     new ListPatientsUseCase(patients),
     new GetPatientUseCase(patients),
-    new UpdatePatientStatusUseCase(patients),
+    new UpdatePatientStatusUseCase(patients, careSync),
   );
   router.use(
     "/patients",
@@ -206,7 +208,7 @@ export function createApiRouter({
     const bedController = new BedController(
       new CreateBedUseCase(beds, units),
       new ListBedsUseCase(beds),
-      new AssignBedUseCase(beds, patients),
+      new AssignBedUseCase(beds, patients, careSync),
       new TransferBedUseCase(beds),
       new ReleaseBedUseCase(beds),
       new UpdateBedStatusUseCase(beds),
@@ -219,7 +221,7 @@ export function createApiRouter({
     router.use("/beds", createBedRouter(bedController, requireAuthentication));
     if (icuStays) {
       const icuController = new IcuController(
-        new AdmitIcuStayUseCase(icuStays, beds, units, patients),
+        new AdmitIcuStayUseCase(icuStays, beds, units, patients, careSync),
         new ListIcuStaysUseCase(icuStays),
         new UpdateIcuConditionUseCase(icuStays),
         new UpdateIcuNotesUseCase(icuStays),
@@ -269,13 +271,13 @@ export function createApiRouter({
   }
   if (examRequests) {
     const examRequestController = new ExamRequestController(
-      new CreateExamRequestUseCase(examRequests, patients),
+      new CreateExamRequestUseCase(examRequests, patients, undefined, careSync),
       new ListExamRequestsUseCase(examRequests),
       new ListPatientExamsUseCase(examRequests, patients),
       new GetExamRequestUseCase(examRequests),
       new UpdateExamRequestUseCase(examRequests),
-      new CancelExamRequestUseCase(examRequests),
-      new MarkExamResultUseCase(examRequests),
+      new CancelExamRequestUseCase(examRequests, careSync),
+      new MarkExamResultUseCase(examRequests, careSync),
       new AddExamResultCommentUseCase(examRequests),
     );
     router.use("/exams", createExamRequestRouter(examRequestController, requireAuthentication));

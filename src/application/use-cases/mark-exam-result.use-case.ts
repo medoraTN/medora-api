@@ -4,11 +4,15 @@ import { ValidationError } from "../../domain/errors/domain-error";
 import { canTransitionExamStatus } from "../../domain/value-objects/exam-status.vo";
 import type { ExamRequestRepository } from "../../domain/repositories/exam-request.repository";
 import type { MarkExamResultDto } from "../dto/update-exam-request.dto";
+import type { PatientCareSyncService } from "../services/patient-care-sync.service";
 
 export class MarkExamResultUseCase {
-  constructor(private readonly exams: ExamRequestRepository) {}
+  constructor(
+    private readonly exams: ExamRequestRepository,
+    private readonly careSync?: PatientCareSyncService,
+  ) {}
 
-  async execute(id: string, input: MarkExamResultDto = {}) {
+  async execute(id: string, input: MarkExamResultDto = {}, actorUserId?: string) {
     const exam = await this.exams.findById(id);
     if (!exam) throw new NotFoundError("Demande d’examen");
     if (exam.status !== "RESULT_AVAILABLE" && !canTransitionExamStatus(exam.status, "RESULT_AVAILABLE")) {
@@ -33,10 +37,16 @@ export class MarkExamResultUseCase {
       ]);
     }
 
-    return this.exams.update(id, {
+    const updated = await this.exams.update(id, {
       status: "RESULT_AVAILABLE",
       resultNote,
       resultLink,
     });
+
+    if (this.careSync && actorUserId) {
+      await this.careSync.moveToReadyForDischargeIfExamsClosed(exam.patientId, actorUserId);
+    }
+
+    return updated;
   }
 }

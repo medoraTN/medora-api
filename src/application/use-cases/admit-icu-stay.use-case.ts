@@ -6,6 +6,7 @@ import type { IcuStayRepository } from "../../domain/repositories/icu-stay.repos
 import type { PatientRepository } from "../../domain/repositories/patient.repository";
 import type { UnitRepository } from "../../domain/repositories/unit.repository";
 import type { AdmitIcuStayDto } from "../dto/admit-icu-stay.dto";
+import type { PatientCareSyncService } from "../services/patient-care-sync.service";
 
 export class AdmitIcuStayUseCase {
   constructor(
@@ -13,6 +14,7 @@ export class AdmitIcuStayUseCase {
     private readonly beds: BedRepository,
     private readonly units: UnitRepository,
     private readonly patients: PatientRepository,
+    private readonly careSync?: PatientCareSyncService,
   ) {}
 
   async execute(input: AdmitIcuStayDto, actorUserId: string) {
@@ -47,12 +49,16 @@ export class AdmitIcuStayUseCase {
       await this.beds.assignPatient(input.bedId, input.patientId, actorUserId);
     }
 
-    return this.stays.admit({
+    const stay = await this.stays.admit({
       patientId: input.patientId,
       bedId: input.bedId,
       condition: input.condition ?? "STABLE",
       internalNotes: input.internalNotes?.trim() ? input.internalNotes.trim() : null,
       actorUserId,
     });
+    if (this.careSync) {
+      await this.careSync.promoteWaitingPatient(input.patientId, actorUserId);
+    }
+    return stay;
   }
 }

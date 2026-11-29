@@ -3,12 +3,14 @@ import { NotFoundError } from "../../domain/errors/not-found-error";
 import type { ExamRequestRepository } from "../../domain/repositories/exam-request.repository";
 import type { PatientRepository } from "../../domain/repositories/patient.repository";
 import type { CreateExamRequestDto } from "../dto/create-exam-request.dto";
+import type { PatientCareSyncService } from "../services/patient-care-sync.service";
 
 export class CreateExamRequestUseCase {
   constructor(
     private readonly exams: ExamRequestRepository,
     private readonly patients: PatientRepository,
     private readonly now: () => Date = () => new Date(),
+    private readonly careSync?: PatientCareSyncService,
   ) {}
 
   async execute(input: CreateExamRequestDto, actorUserId: string) {
@@ -31,7 +33,7 @@ export class CreateExamRequestUseCase {
       }
     }
 
-    return this.exams.create({
+    const exam = await this.exams.create({
       patientId: input.patientId,
       type: input.type,
       description: input.description.trim(),
@@ -43,5 +45,11 @@ export class CreateExamRequestUseCase {
       scheduledAt,
       createdById: actorUserId,
     });
+
+    if (this.careSync) {
+      await this.careSync.moveToWaitingResultIfNeeded(input.patientId, actorUserId);
+    }
+
+    return exam;
   }
 }

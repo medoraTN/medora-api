@@ -3,11 +3,13 @@ import { NotFoundError } from "../../domain/errors/not-found-error";
 import { canAssignToBedStatus } from "../../domain/value-objects/bed-status.vo";
 import type { BedRepository } from "../../domain/repositories/bed.repository";
 import type { PatientRepository } from "../../domain/repositories/patient.repository";
+import type { PatientCareSyncService } from "../services/patient-care-sync.service";
 
 export class AssignBedUseCase {
   constructor(
     private readonly beds: BedRepository,
     private readonly patients: PatientRepository,
+    private readonly careSync?: PatientCareSyncService,
   ) {}
 
   async execute(bedId: string, patientId: string, actorUserId: string) {
@@ -26,6 +28,10 @@ export class AssignBedUseCase {
       );
     }
 
-    return this.beds.assignPatient(bedId, patientId, actorUserId);
+    const assigned = await this.beds.assignPatient(bedId, patientId, actorUserId);
+    if (this.careSync) {
+      await this.careSync.promoteWaitingPatient(patientId, actorUserId);
+    }
+    return assigned;
   }
 }
