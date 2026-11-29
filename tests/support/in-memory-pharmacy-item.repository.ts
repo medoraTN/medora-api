@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { PharmacyItem } from "../../src/domain/entities/pharmacy-item.entity";
+import type { PharmacyStockMovement } from "../../src/domain/entities/pharmacy-stock-movement.entity";
 import type {
   CreatePharmacyItemRecord,
   PharmacyItemListQuery,
   PharmacyItemRepository,
   UpdatePharmacyItemRecord,
 } from "../../src/domain/repositories/pharmacy-item.repository";
+import type { CreatePharmacyStockMovement, PharmacyStockMovementQuery, PharmacyStockMovementRepository, PharmacyStockMovementWithItem } from "../../src/domain/repositories/pharmacy-stock-movement.repository";
 import { NotFoundError } from "../../src/domain/errors/not-found-error";
+import { InsufficientStockError } from "../../src/domain/errors/insufficient-stock-error";
 
 export class InMemoryPharmacyItemRepository implements PharmacyItemRepository {
   readonly records = new Map<string, PharmacyItem>();
@@ -44,5 +47,31 @@ export class InMemoryPharmacyItemRepository implements PharmacyItemRepository {
     const updated = { ...item, isActive: false, updatedAt: new Date() };
     this.records.set(id, updated);
     return updated;
+  }
+}
+
+export class InMemoryPharmacyStockMovementRepository implements PharmacyStockMovementRepository {
+  readonly records: PharmacyStockMovement[] = [];
+  constructor(private readonly items: InMemoryPharmacyItemRepository) {}
+
+  async create(input: CreatePharmacyStockMovement): Promise<PharmacyStockMovement> {
+    const item = await this.items.findById(input.itemId);
+    if (!item || !item.isActive) throw new NotFoundError("Article pharmacie actif");
+    if (input.type === "OUT" && item.quantity < input.quantity) throw new InsufficientStockError();
+    await this.items.update(item.id, { quantity: input.type === "IN" ? item.quantity + input.quantity : item.quantity - input.quantity });
+    const movement: PharmacyStockMovement = { id: randomUUID(), itemId: input.itemId, userId: input.userId, type: input.type, quantity: input.quantity, reason: input.reason ?? null, occurredAt: input.occurredAt, comment: input.comment ?? null, createdAt: new Date() };
+    this.records.push(movement);
+    return movement;
+  }
+
+  async list(query: PharmacyStockMovementQuery = {}): Promise<PharmacyStockMovementWithItem[]> {
+    return this.records.filter((movement) => (!query.itemId || movement.itemId === query.itemId) && (!query.type || movement.type === query.type) && (!query.dateFrom || movement.occurredAt >= query.dateFrom) && (!query.dateTo || movement.occurredAt <= query.dateTo))
+      .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime() || b.id.localeCompare(a.id))
+      .map((movement) => ({ ...movement, itemName: this.items.records.get(movement.itemId)?.name ?? "" }));
+  }
+
+  async listByItem(itemId: string): Promise<PharmacyStockMovement[]> {
+    if (!(await this.items.findById(itemId))) throw new NotFoundError("Article pharmacie");
+    return this.records.filter((movement) => movement.itemId === itemId).sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   }
 }

@@ -6,6 +6,8 @@ import { UpdatePharmacyItemUseCase } from "../../../src/application/use-cases/up
 import { pharmacyStockLevel } from "../../../src/domain/entities/pharmacy-item.entity";
 import { NotFoundError } from "../../../src/domain/errors/not-found-error";
 import { InMemoryPharmacyItemRepository } from "../../support/in-memory-pharmacy-item.repository";
+import { InMemoryPharmacyStockMovementRepository } from "../../support/in-memory-pharmacy-item.repository";
+import { CreatePharmacyStockMovementUseCase } from "../../../src/application/use-cases/create-pharmacy-stock-movement.use-case";
 
 describe("pharmacy item use cases", () => {
   const record = { name: " Paracétamol ", category: "MEDICATION" as const, unit: " boîte ", quantity: 4, alertThreshold: 5 };
@@ -32,8 +34,35 @@ describe("pharmacy item use cases", () => {
   it("updates items and returns not found for missing records", async () => {
     const repository = new InMemoryPharmacyItemRepository();
     const item = await new CreatePharmacyItemUseCase(repository).execute(record);
-    await expect(new UpdatePharmacyItemUseCase(repository).execute(item.id, { quantity: 0 })).resolves.toMatchObject({ quantity: 0 });
+await expect(
+  new UpdatePharmacyItemUseCase(repository).execute(item.id, {
+    quantity: 0,
+  }),
+).rejects.toThrow(
+  "La quantité doit être modifiée via un mouvement de stock.",
+);
     await expect(new UpdatePharmacyItemUseCase(repository).execute(item.id, { name: "  Acetaminophen " })).resolves.toMatchObject({ name: "Acetaminophen" });
     await expect(new GetPharmacyItemUseCase(repository).execute("missing")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("records stock entries and issues, blocks overselling, and lists filtered history", async () => {
+    const repository = new InMemoryPharmacyItemRepository();
+    const movements = new InMemoryPharmacyStockMovementRepository(repository);
+    const item = await new CreatePharmacyItemUseCase(repository).execute({ ...record, quantity: 8 });
+    const createMovement = new CreatePharmacyStockMovementUseCase(movements, repository);
+    const issued = await createMovement.execute({ itemId: item.id, type: "OUT", quantity: 3, reason: "DISPENSING", occurredAt: new Date("2026-11-20T10:00:00Z") }, "actor-1");
+    expect(issued).toMatchObject({ userId: "actor-1", type: "OUT", quantity: 3, reason: "DISPENSING" });
+    await createMovement.execute({ itemId: item.id, type: "IN", quantity: 2, occurredAt: new Date("2026-11-21T10:00:00Z") }, "actor-1");
+    await expect(repository.findById(item.id)).resolves.toMatchObject({ quantity: 7 });
+    await expect(createMovement.execute({ itemId: item.id, type: "OUT", quantity: 9, reason: "LOSS", occurredAt: new Date() }, "actor-1")).rejects.toMatchObject({ code: "INSUFFICIENT_STOCK" });
+    await expect(movements.list({ itemId: item.id, type: "OUT" })).resolves.toHaveLength(1);
+    await expect(movements.listByItem(item.id)).resolves.toHaveLength(2);
+  });
+
+  it("does not allow changing quantity through catalogue edits", async () => {
+    const repository = new InMemoryPharmacyItemRepository();
+    const item = await new CreatePharmacyItemUseCase(repository).execute({ ...record, quantity: 7 });
+    await expect(new UpdatePharmacyItemUseCase(repository).execute(item.id, { quantity: 0 })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(repository.findById(item.id)).resolves.toMatchObject({ quantity: 7 });
   });
 });

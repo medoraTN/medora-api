@@ -7,20 +7,23 @@ import { InMemoryUserRepository } from "../support/in-memory-user.repository";
 import { USER_ROLES, type User, type UserRole } from "../../src/domain/entities/user.entity";
 import { JwtTokenService } from "../../src/infrastructure/auth/jwt.service";
 import { ScryptPasswordHasher } from "../../src/infrastructure/auth/password.service";
+import { InMemoryPharmacyStockMovementRepository } from "../support/in-memory-pharmacy-item.repository";
 
 describe("pharmacy catalog HTTP API", () => {
   let users: InMemoryUserRepository;
   let items: InMemoryPharmacyItemRepository;
+  let movements: InMemoryPharmacyStockMovementRepository;
   let tokens: JwtTokenService;
   let app: ReturnType<typeof createApp>;
   let accounts: Record<UserRole, User>;
   beforeEach(async () => {
     users = new InMemoryUserRepository(); items = new InMemoryPharmacyItemRepository();
+    movements = new InMemoryPharmacyStockMovementRepository(items);
     tokens = new JwtTokenService({ secret: "pharmacy-catalog-e2e-secret-32-characters-minimum" });
     accounts = {} as Record<UserRole, User>;
     const passwordHash = "test-hash";
     for (const role of USER_ROLES) accounts[role] = await users.create({ email: `${role.toLowerCase()}-${role}@pharmacy.test`, passwordHash, firstName: "Test", lastName: role, role, isActive: true });
-    app = createApp({ users, patients: new InMemoryPatientRepository(), pharmacyItems: items, passwordHasher: new ScryptPasswordHasher(), tokens });
+    app = createApp({ users, patients: new InMemoryPatientRepository(), pharmacyItems: items, pharmacyMovements: movements, passwordHasher: new ScryptPasswordHasher(), tokens });
   });
 
   const authorization = (role: UserRole) => `Bearer ${tokens.issue({ userId: accounts[role].id, role })}`;
@@ -47,7 +50,27 @@ describe("pharmacy catalog HTTP API", () => {
     expect(created.status).toBe(201);
     const id = (created.body.item as PharmacyItem).id;
     expect((await request(app).get("/api/pharmacy/items?search=para&category=MEDICATION").set("Authorization", admin)).body.items).toHaveLength(1);
-    expect((await request(app).patch(`/api/pharmacy/items/${id}`).set("Authorization", admin).send({ quantity: 0 })).body.item.quantity).toBe(0);
+const stockOutput = await request(app)
+  .post("/api/pharmacy/items/movements")
+  .set("Authorization", admin)
+  .send({
+    itemId: id,
+    type: "OUT",
+    quantity: 6,
+    reason: "USAGE",
+    comment: "Test stock output",
+    occurredAt: "2026-11-20T10:00:00.000Z",
+  });
+
+expect(stockOutput.status).toBe(201);
+
+expect(
+  (
+    await request(app)
+      .get(`/api/pharmacy/items/${id}`)
+      .set("Authorization", admin)
+  ).body.item.quantity,
+).toBe(0);
     expect((await request(app).patch(`/api/pharmacy/items/${id}/deactivate`).set("Authorization", admin).send({})).body.item.isActive).toBe(false);
     expect((await request(app).get("/api/pharmacy/items").set("Authorization", admin)).body.items).toHaveLength(0);
   });
@@ -56,5 +79,21 @@ describe("pharmacy catalog HTTP API", () => {
     const response = await request(app).get("/api/pharmacy/items/missing").set("Authorization", authorization("ADMIN"));
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("records and filters movements, requiring a reason for outputs", async () => {
+    const created = await request(app).post("/api/pharmacy/items").set("Authorization", authorization("ADMIN")).send({ name: "Stock item", category: "CONSUMABLE", unit: "piece", quantity: 5, alertThreshold: 1 });
+    const itemId = created.body.item.id;
+    const invalid = await request(app).post("/api/pharmacy/items/movements").set("Authorization", authorization("ADMIN_STAFF")).send({ itemId, type: "OUT", quantity: 1, occurredAt: "2026-11-20T10:00:00.000Z" });
+    expect(invalid.status).toBe(400);
+    const output = await request(app).post("/api/pharmacy/items/movements").set("Authorization", authorization("ADMIN_STAFF")).send({ itemId, type: "OUT", quantity: 2, reason: "USAGE", comment: "Dose donnée", occurredAt: "2026-11-20T10:00:00.000Z" });
+    expect(output.status).toBe(201);
+    expect(output.body.movement.userId).toBe(accounts.ADMIN_STAFF.id);
+    expect((await request(app).get(`/api/pharmacy/items/${itemId}/movements`).set("Authorization", authorization("MEDICAL"))).body.items).toHaveLength(1);
+    expect((await request(app).get("/api/pharmacy/items/movements?type=OUT&itemId=" + itemId).set("Authorization", authorization("SUPERVISOR"))).body.items).toHaveLength(1);
+    const insufficient = await request(app).post("/api/pharmacy/items/movements").set("Authorization", authorization("ADMIN")).send({ itemId, type: "OUT", quantity: 10, reason: "LOSS", occurredAt: "2026-11-20T11:00:00.000Z" });
+    expect(insufficient.status).toBe(409);
+    expect(insufficient.body.error.code).toBe("INSUFFICIENT_STOCK");
+    expect((await request(app).get(`/api/pharmacy/items/${itemId}`).set("Authorization", authorization("ADMIN"))).body.item.quantity).toBe(3);
   });
 });

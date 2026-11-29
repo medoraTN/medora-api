@@ -9,6 +9,7 @@ import { PrismaUserRepository } from "../../../src/infrastructure/database/repos
 import { PrismaOperatingRoomRepository } from "../../../src/infrastructure/database/repositories/prisma-operating-room.repository";
 import { PrismaInterventionRepository } from "../../../src/infrastructure/database/repositories/prisma-intervention.repository";
 import { PrismaPharmacyItemRepository } from "../../../src/infrastructure/database/repositories/prisma-pharmacy-item.repository";
+import { PrismaPharmacyStockMovementRepository } from "../../../src/infrastructure/database/repositories/prisma-pharmacy-stock-movement.repository";
 
 const patients = new PrismaPatientRepository(prisma);
 const reservations = new PrismaReservationRepository(prisma);
@@ -19,6 +20,7 @@ const operatingRooms = new PrismaOperatingRoomRepository(prisma);
 const interventions = new PrismaInterventionRepository(prisma);
 const icuStays = new PrismaIcuStayRepository(prisma);
 const pharmacyItems = new PrismaPharmacyItemRepository(prisma);
+const pharmacyMovements = new PrismaPharmacyStockMovementRepository(prisma);
 const patientIds: string[] = [];
 const userIds: string[] = [];
 const reservationIds: string[] = [];
@@ -28,6 +30,7 @@ const operatingRoomIds: string[] = [];
 const interventionIds: string[] = [];
 const icuStayIds: string[] = [];
   const pharmacyItemIds: string[] = [];
+  const pharmacyMovementIds: string[] = [];
 
 function newPatient() {
   const id = randomUUID();
@@ -85,6 +88,7 @@ describe("Prisma repositories against PostgreSQL test database", () => {
   });
 
   afterAll(async () => {
+    await prisma.pharmacyStockMovement.deleteMany({ where: { id: { in: pharmacyMovementIds } } });
     await prisma.pharmacyItem.deleteMany({ where: { id: { in: pharmacyItemIds } } });
     await prisma.surgicalInterventionHistory.deleteMany({
       where: { interventionId: { in: interventionIds } },
@@ -561,8 +565,30 @@ describe("Prisma repositories against PostgreSQL test database", () => {
     await expect(pharmacyItems.update(item.id, { quantity: 0 })).resolves.toMatchObject({ quantity: 0 });
     await expect(pharmacyItems.deactivate(item.id)).resolves.toMatchObject({ isActive: false });
     await expect(pharmacyItems.list()).resolves.not.toEqual(expect.arrayContaining([expect.objectContaining({ id: item.id })]));
-    await expect(pharmacyItems.list({ active: false })).resolves.toEqual([
+    await expect(pharmacyItems.list({ active: false, search: suffix })).resolves.toEqual([
       expect.objectContaining({ id: item.id, isActive: false }),
     ]);
+  });
+
+  it("persists stock movements atomically and filters movement history", async () => {
+    const actor = await createUser();
+    const suffix = randomUUID().slice(0, 8);
+    const item = await pharmacyItems.create({ name: `Movement test ${suffix}`, category: "CONSUMABLE", unit: "piece", quantity: 10, alertThreshold: 2 });
+    pharmacyItemIds.push(item.id);
+    const outgoing = await pharmacyMovements.create({ itemId: item.id, userId: actor.id, type: "OUT", quantity: 4, reason: "USAGE", occurredAt: new Date("2026-11-20T12:00:00.000Z"), comment: "Used in service" });
+    pharmacyMovementIds.push(outgoing.id);
+    await expect(pharmacyItems.findById(item.id)).resolves.toMatchObject({ quantity: 6 });
+    const incoming = await pharmacyMovements.create({ itemId: item.id, userId: actor.id, type: "IN", quantity: 3, occurredAt: new Date("2026-11-21T12:00:00.000Z"), comment: "Return" });
+    pharmacyMovementIds.push(incoming.id);
+    await expect(pharmacyItems.findById(item.id)).resolves.toMatchObject({ quantity: 9 });
+    await expect(pharmacyMovements.listByItem(item.id)).resolves.toEqual([
+      expect.objectContaining({ id: incoming.id, userId: actor.id }),
+      expect.objectContaining({ id: outgoing.id, reason: "USAGE" }),
+    ]);
+    await expect(pharmacyMovements.list({ type: "OUT", itemId: item.id, dateFrom: new Date("2026-11-20T00:00:00.000Z"), dateTo: new Date("2026-11-20T23:59:59.999Z") })).resolves.toEqual([
+      expect.objectContaining({ id: outgoing.id, itemName: item.name }),
+    ]);
+    await expect(pharmacyMovements.create({ itemId: item.id, userId: actor.id, type: "OUT", quantity: 100, reason: "LOSS", occurredAt: new Date() })).rejects.toMatchObject({ code: "INSUFFICIENT_STOCK" });
+    await expect(pharmacyItems.findById(item.id)).resolves.toMatchObject({ quantity: 9 });
   });
 });

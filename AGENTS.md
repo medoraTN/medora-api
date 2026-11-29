@@ -25,6 +25,8 @@ ICU stay routes mount under `/api/icu` when `ApiDependencies.icuStays` is also s
 
 MED-24 pharmacy catalog routes mount at `/api/pharmacy/items` when the optional `pharmacyItems` repository is supplied. All four roles may read/search; only `ADMIN` and `ADMIN_STAFF` may create, update, or deactivate. Stock levels are derived from quantity and alert threshold; do not persist computed status or add lot/expiry/supplier/purchase concerns in this MVP.
 
+MED-25 stock movements mount with `pharmacyItems` and `pharmacyMovements`. Only `ADMIN`/`ADMIN_STAFF` may record IN/OUT movements; all four roles may view filtered history. Record movement, actor, and item quantity change atomically. Lock the item row during adjustment, reject OUT quantities greater than available stock (`409 INSUFFICIENT_STOCK`), and do not allow direct item edits to bypass the movement ledger.
+
 ## Development and Validation
 
 - `npm run dev` starts the API in watch mode; `npm run build` compiles `src/`; `npm start` runs `dist/main.js`.

@@ -14,6 +14,10 @@ L’API utilise un JWT (HS256) transmis dans l’en-tête `Authorization: Bearer
 
 Toutes les routes `/api/pharmacy/items` nécessitent un bearer token. Tous les rôles (`ADMIN`, `MEDICAL`, `ADMIN_STAFF`, `SUPERVISOR`) peuvent rechercher et lire; seuls `ADMIN` et `ADMIN_STAFF` peuvent créer, modifier ou désactiver. Les catégories sont `MEDICATION`, `CONSUMABLE`, `EQUIPMENT`. `POST /api/pharmacy/items` accepte `name`, `category`, `unit`, `quantity` et `alertThreshold`; les quantités/seuils sont des entiers positifs ou nuls. `GET /api/pharmacy/items` filtre par `search`, `category` et `active` (actifs par défaut); `GET /:id`, `PATCH /:id` (mise à jour partielle), et `PATCH /:id/deactivate` complètent le contrat. Le niveau est calculé: `OUT_OF_STOCK` à quantité zéro, sinon `LOW_STOCK` si quantité ≤ seuil, sinon `IN_STOCK`. La gestion des lots, expirations et achats est hors scope.
 
+### Mouvements de stock pharmacie (MED-25)
+
+Les mouvements sont exposés sous `/api/pharmacy/items`. `POST /movements` accepte `itemId`, `type` (`IN`/`OUT`), `quantity` strictement positive, `occurredAt` ISO avec fuseau, `comment` optionnel; `reason` (`USAGE`, `DISPENSING`, `LOSS`, `RETURN`, `CORRECTION`) est requis seulement pour OUT. L’écriture de l’historique et l’ajustement de quantité sont transactionnels et sérialisés par verrou de ligne article. Une sortie supérieure au stock répond `409 INSUFFICIENT_STOCK`. `GET /movements` filtre par `itemId`, `type`, `dateFrom`, `dateTo`; `GET /:id/movements` fournit l’historique d’un article. La quantité ne se modifie plus par l’édition du catalogue; utiliser les mouvements.
+
 Configuration : `JWT_SECRET` (obligatoire, 32 caractères minimum — l’API refuse de démarrer sinon) et `JWT_EXPIRES_IN` (durée de vie du jeton, `1h` par défaut).
 
 En développement, le CORS autorise `http://localhost:4200` pour le frontend Angular. Configurez `CORS_ORIGINS` avec une liste d’origines séparées par des virgules pour les autres environnements. Les requêtes preflight `OPTIONS` autorisent `GET`, `POST`, `PATCH`, les en-têtes `Authorization` et `Content-Type`, sans cookies inter-origines. CORS ne remplace pas l’authentification JWT.

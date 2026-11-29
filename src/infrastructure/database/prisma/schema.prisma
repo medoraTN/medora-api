@@ -113,6 +113,19 @@ enum PharmacyItemCategory {
   EQUIPMENT
 }
 
+enum PharmacyMovementType {
+  IN
+  OUT
+}
+
+enum PharmacyMovementReason {
+  USAGE
+  DISPENSING
+  LOSS
+  RETURN
+  CORRECTION
+}
+
 model Patient {
   id            String                 @id @default(cuid())
   recordNumber  String                 @unique @map("record_number")
@@ -150,10 +163,30 @@ model PharmacyItem {
   isActive       Boolean              @default(true) @map("is_active")
   createdAt      DateTime             @default(now()) @map("created_at")
   updatedAt      DateTime             @updatedAt @map("updated_at")
+  movements      PharmacyStockMovement[]
 
   @@index([name])
   @@index([category, isActive])
   @@map("pharmacy_items")
+}
+
+model PharmacyStockMovement {
+  id          String                 @id @default(cuid())
+  itemId      String                 @map("item_id")
+  item        PharmacyItem           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  userId      String                 @map("user_id")
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type        PharmacyMovementType
+  quantity    Int
+  reason      PharmacyMovementReason?
+  occurredAt  DateTime               @map("occurred_at")
+  comment     String?
+  createdAt   DateTime               @default(now()) @map("created_at")
+
+  @@index([itemId, occurredAt])
+  @@index([type, occurredAt])
+  @@index([userId, occurredAt])
+  @@map("pharmacy_stock_movements")
 }
 
 model Unit {
@@ -332,6 +365,7 @@ model User {
   icuAdmissions    IcuStay[]              @relation("IcuStayAdmittedBy")
   icuDischarges    IcuStay[]              @relation("IcuStayDischargedBy")
   icuStayActions   IcuStayHistory[]
+  pharmacyMovements PharmacyStockMovement[]
 
   @@map("users")
 }
