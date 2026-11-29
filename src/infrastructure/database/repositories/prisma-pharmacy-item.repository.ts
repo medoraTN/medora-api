@@ -1,7 +1,12 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import type { PharmacyItem, PharmacyItemCategory } from "../../../domain/entities/pharmacy-item.entity";
+import {
+  comparePharmacyStockPriority,
+  pharmacyStockLevel,
+  type PharmacyItem,
+} from "../../../domain/entities/pharmacy-item.entity";
 import type {
   CreatePharmacyItemRecord,
+  PharmacyAlertQuery,
   PharmacyItemListQuery,
   PharmacyItemRepository,
   UpdatePharmacyItemRecord,
@@ -28,6 +33,22 @@ export class PrismaPharmacyItemRepository implements PharmacyItemRepository {
         : {}),
     };
     return this.prisma.pharmacyItem.findMany({ where, orderBy: [{ name: "asc" }, { id: "asc" }] });
+  }
+
+  async listAlerts(query: PharmacyAlertQuery = {}): Promise<PharmacyItem[]> {
+    const items = await this.prisma.pharmacyItem.findMany({
+      where: {
+        isActive: true,
+        ...(query.category ? { category: query.category } : {}),
+      },
+    });
+    return items
+      .filter((item) => {
+        const level = pharmacyStockLevel(item);
+        if (query.stockStatus) return level === query.stockStatus;
+        return level === "OUT_OF_STOCK" || level === "LOW_STOCK";
+      })
+      .sort(comparePharmacyStockPriority);
   }
 
   async update(id: string, record: UpdatePharmacyItemRecord): Promise<PharmacyItem> {

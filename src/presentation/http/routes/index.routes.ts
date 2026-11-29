@@ -42,6 +42,7 @@ import { ListInterventionHistoryUseCase } from "../../../application/use-cases/l
 import { CreatePharmacyItemUseCase } from "../../../application/use-cases/create-pharmacy-item.use-case";
 import { DeactivatePharmacyItemUseCase } from "../../../application/use-cases/deactivate-pharmacy-item.use-case";
 import { GetPharmacyItemUseCase } from "../../../application/use-cases/get-pharmacy-item.use-case";
+import { ListPharmacyAlertsUseCase } from "../../../application/use-cases/list-pharmacy-alerts.use-case";
 import { ListPharmacyItemsUseCase } from "../../../application/use-cases/list-pharmacy-items.use-case";
 import { UpdatePharmacyItemUseCase } from "../../../application/use-cases/update-pharmacy-item.use-case";
 import { CreatePharmacyStockMovementUseCase } from "../../../application/use-cases/create-pharmacy-stock-movement.use-case";
@@ -214,6 +215,7 @@ export function createApiRouter({
     const pharmacyController = new PharmacyItemController(
       new CreatePharmacyItemUseCase(pharmacyItems),
       new ListPharmacyItemsUseCase(pharmacyItems),
+      new ListPharmacyAlertsUseCase(pharmacyItems),
       new GetPharmacyItemUseCase(pharmacyItems),
       new UpdatePharmacyItemUseCase(pharmacyItems),
       new DeactivatePharmacyItemUseCase(pharmacyItems),

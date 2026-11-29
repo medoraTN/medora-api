@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PHARMACY_ITEM_CATEGORIES } from "../../../domain/entities/pharmacy-item.entity";
+import { PHARMACY_ITEM_CATEGORIES, PHARMACY_STOCK_LEVELS } from "../../../domain/entities/pharmacy-item.entity";
 
 const nonNegativeInteger = z.number().int().min(0);
 
@@ -25,4 +25,9 @@ export const listPharmacyItemsSchema = z.object({
   search: z.string().trim().max(160).optional(),
   category: z.enum(PHARMACY_ITEM_CATEGORIES).optional(),
   active: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
+}).strict();
+
+export const listPharmacyAlertsSchema = z.object({
+  category: z.enum(PHARMACY_ITEM_CATEGORIES).optional(),
+  stockStatus: z.enum(PHARMACY_STOCK_LEVELS).optional(),
 }).strict();

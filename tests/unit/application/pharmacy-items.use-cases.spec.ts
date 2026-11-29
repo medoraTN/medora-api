@@ -1,6 +1,7 @@
 import { DeactivatePharmacyItemUseCase } from "../../../src/application/use-cases/deactivate-pharmacy-item.use-case";
 import { CreatePharmacyItemUseCase } from "../../../src/application/use-cases/create-pharmacy-item.use-case";
 import { GetPharmacyItemUseCase } from "../../../src/application/use-cases/get-pharmacy-item.use-case";
+import { ListPharmacyAlertsUseCase } from "../../../src/application/use-cases/list-pharmacy-alerts.use-case";
 import { ListPharmacyItemsUseCase } from "../../../src/application/use-cases/list-pharmacy-items.use-case";
 import { UpdatePharmacyItemUseCase } from "../../../src/application/use-cases/update-pharmacy-item.use-case";
 import { pharmacyStockLevel } from "../../../src/domain/entities/pharmacy-item.entity";
@@ -64,5 +65,25 @@ await expect(
     const item = await new CreatePharmacyItemUseCase(repository).execute({ ...record, quantity: 7 });
     await expect(new UpdatePharmacyItemUseCase(repository).execute(item.id, { quantity: 0 })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await expect(repository.findById(item.id)).resolves.toMatchObject({ quantity: 7 });
+  });
+
+  it("lists stock alerts by priority and supports category/status filters", async () => {
+    const repository = new InMemoryPharmacyItemRepository();
+    const create = new CreatePharmacyItemUseCase(repository);
+    const alerts = new ListPharmacyAlertsUseCase(repository);
+    await create.execute({ name: "In stock", category: "MEDICATION", unit: "boîte", quantity: 20, alertThreshold: 5 });
+    const low = await create.execute({ name: "Low stock", category: "MEDICATION", unit: "boîte", quantity: 3, alertThreshold: 5 });
+    const out = await create.execute({ name: "Out stock", category: "CONSUMABLE", unit: "paquet", quantity: 0, alertThreshold: 2 });
+    const inactive = await create.execute({ name: "Inactive low", category: "MEDICATION", unit: "boîte", quantity: 1, alertThreshold: 5 });
+    await new DeactivatePharmacyItemUseCase(repository).execute(inactive.id);
+
+    const defaultAlerts = await alerts.execute();
+    expect(defaultAlerts.map((item) => item.id)).toEqual([out.id, low.id]);
+    expect(defaultAlerts.every((item) => pharmacyStockLevel(item) !== "IN_STOCK")).toBe(true);
+
+    await expect(alerts.execute({ stockStatus: "OUT_OF_STOCK" })).resolves.toEqual([expect.objectContaining({ id: out.id })]);
+    await expect(alerts.execute({ stockStatus: "LOW_STOCK" })).resolves.toEqual([expect.objectContaining({ id: low.id })]);
+    await expect(alerts.execute({ stockStatus: "IN_STOCK" })).resolves.toEqual([expect.objectContaining({ name: "In stock" })]);
+    await expect(alerts.execute({ category: "CONSUMABLE" })).resolves.toEqual([expect.objectContaining({ id: out.id })]);
   });
 });

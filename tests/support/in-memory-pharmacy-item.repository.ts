@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { PharmacyItem } from "../../src/domain/entities/pharmacy-item.entity";
+import { comparePharmacyStockPriority, pharmacyStockLevel, type PharmacyItem } from "../../src/domain/entities/pharmacy-item.entity";
 import type { PharmacyStockMovement } from "../../src/domain/entities/pharmacy-stock-movement.entity";
 import type {
   CreatePharmacyItemRecord,
+  PharmacyAlertQuery,
   PharmacyItemListQuery,
   PharmacyItemRepository,
   UpdatePharmacyItemRecord,
@@ -31,6 +32,18 @@ export class InMemoryPharmacyItemRepository implements PharmacyItemRepository {
       .filter((item) => !query.category || item.category === query.category)
       .filter((item) => !query.search || item.name.toLowerCase().includes(query.search.toLowerCase()))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async listAlerts(query: PharmacyAlertQuery = {}): Promise<PharmacyItem[]> {
+    return [...this.records.values()]
+      .filter((item) => item.isActive)
+      .filter((item) => !query.category || item.category === query.category)
+      .filter((item) => {
+        const level = pharmacyStockLevel(item);
+        if (query.stockStatus) return level === query.stockStatus;
+        return level === "OUT_OF_STOCK" || level === "LOW_STOCK";
+      })
+      .sort(comparePharmacyStockPriority);
   }
 
   async update(id: string, record: UpdatePharmacyItemRecord): Promise<PharmacyItem> {

@@ -27,6 +27,8 @@ MED-24 pharmacy catalog routes mount at `/api/pharmacy/items` when the optional 
 
 MED-25 stock movements mount with `pharmacyItems` and `pharmacyMovements`. Only `ADMIN`/`ADMIN_STAFF` may record IN/OUT movements; all four roles may view filtered history. Record movement, actor, and item quantity change atomically. Lock the item row during adjustment, reject OUT quantities greater than available stock (`409 INSUFFICIENT_STOCK`), and do not allow direct item edits to bypass the movement ledger.
 
+MED-26 stock alerts expose `GET /api/pharmacy/items/alerts` for all four read roles. Default response is active items in `LOW_STOCK` or `OUT_OF_STOCK`, sorted rupture first then stock bas then name. Optional filters are `category` and `stockStatus` (`IN_STOCK`/`LOW_STOCK`/`OUT_OF_STOCK`). Stock level stays derived from quantity and alert threshold; do not persist it or add email/SMS notifications.
+
 ## Development and Validation
 
 - `npm run dev` starts the API in watch mode; `npm run build` compiles `src/`; `npm start` runs `dist/main.js`.
